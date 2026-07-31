@@ -7,7 +7,8 @@
 # =============================================================================
 
 .PHONY: help up down down-wipe ps logs unseal \
-        build install arch test typecheck shell-node
+        build install arch test typecheck shell-node \
+        run-core serve-console stop-dev seed screenshots
 
 COMPOSE := docker compose
 
@@ -105,6 +106,29 @@ serve-console:
 stop-dev:
 	@docker exec -u root cak-node sh -c 'pkill -f "node dist/mai[n].js" || true; pkill -f "ng serv[e]" || true; true'
 	@echo "Procesos de desarrollo detenidos."
+
+# Carga datos de demo idempotentes en la base (consola con datos reales).
+# Corre core/scripts/seed.ts (TS ejecutado por node vía type-stripping, sin
+# compilar) conectando como owner/superuser (cak_user), que bypassea RLS. El
+# script aplica migraciones pendientes antes de sembrar y es repetible: se puede
+# `make down-wipe && make up && make run-core && make seed` (o sólo `make seed`
+# tras `make up`, ya que el propio script migra) y reconstruye todo.
+# Credenciales de login demo: las imprime el script al terminar.
+seed:
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
+		-e CAK_OWNER_DATABASE_URL=postgresql://cak_user:password@postgres:5432/codealkimia \
+		cak-node sh -c 'cd core && node scripts/seed.ts'
+
+# Validación visual / e2e de la consola: loguea de forma determinista con las
+# credenciales del seed, recorre todas las páginas y abre cada drawer, captura
+# screenshots en console/e2e/_shots/ y FALLA ante errores de consola/runtime.
+# Requiere la app corriendo (make run-core && make serve-console) con el seed
+# cargado (make seed). Chromium se baja la primera vez (idempotente); las deps
+# del SO ya vienen horneadas en la imagen cak-node.
+screenshots:
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+		cak-node sh -c 'cd console && node_modules/.bin/playwright install chromium >/dev/null 2>&1 || true; node e2e/screenshots.mjs'
+	@echo "Screenshots en console/e2e/_shots/."
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
