@@ -57,24 +57,24 @@ fi
 
 cat <<'EOF'
 
-🎉 Entorno listo. Endpoints expuestos:
+🎉 Entorno listo. Endpoints expuestos (banda CAK 1xxxx; convive con MTF):
 
   Datos
-    PostgreSQL ........... localhost:5432   (cak_user / password / db: codealkimia)
-    SeaweedFS S3 ......... http://localhost:8333   (cak-dev-key / cak-dev-secret)
+    PostgreSQL .......... localhost:15432   (cak_user / password / db: codealkimia)
+    SeaweedFS S3 ........ http://localhost:18333   (cak-dev-key / cak-dev-secret)
 
   Secrets + KMS
-    OpenBao .............. https://localhost:8200  (Raft+TLS; AppRole en openbao/.secrets/cak-core.env)
+    OpenBao ............. https://localhost:18200  (Raft+TLS; AppRole en openbao/.secrets/cak-core.env)
 
   Build
     cak-node ............. container idle, listo para `make build`
 
   Observabilidad
-    Prometheus ........... http://localhost:9090
-    Grafana .............. http://localhost:3000   (admin / admin)
-    Alertmanager ......... http://localhost:9093
-    Mailpit .............. http://localhost:8025   (bandeja de alertas en dev)
-    cAdvisor ............. http://localhost:8081   (uso por contenedor)
+    Prometheus .......... http://localhost:19090
+    Grafana ............. http://localhost:13000   (admin / admin)
+    Alertmanager ........ http://localhost:19093
+    Mailpit ............. http://localhost:18025   (bandeja de alertas en dev)
+    cAdvisor ............ http://localhost:18081   (uso por contenedor)
 
 📋 Comandos útiles:
   make ps / make logs                  # estado y logs

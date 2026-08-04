@@ -97,11 +97,12 @@ run-core:
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
 
-# Sirve la consola en http://<host>:4200 (proxy /api → core :3001)
+# Sirve la consola en http://<host>:14200 (ng serve interno :4200, publicado como
+# CAK_CONSOLE_PORT; proxy /api → core :3001)
 serve-console:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		cak-node sh -c 'cd console && node_modules/.bin/ng serve --host 0.0.0.0 --port 4200'
-	@echo "Consola sirviéndose en http://localhost:4200 (o http://macpro:4200)."
+	@echo "Consola sirviéndose en http://localhost:14200 (o http://macpro:14200)."
 
 stop-dev:
 	@docker exec -u root cak-node sh -c 'pkill -f "node dist/mai[n].js" || true; pkill -f "ng serv[e]" || true; true'

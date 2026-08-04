@@ -9,7 +9,7 @@ Entorno de desarrollo local e infraestructura de despliegue contenedorizada para
 - **El compose es el artefacto**: el mismo entorno sirve para desarrollo y despliegue; entre entornos cambian certificados y secretos, nunca el mecanismo.
 - **Configs bind-monteados**: tras editar uno, `docker compose restart <servicio>` — los editores atómicos cambian el inode y el hot-reload puede mentir.
 
-> **Convivencia con MTF**: ambos stacks usan los puertos estándar (5432, 8200, 9090, 3000…). En una misma máquina corren **de a uno por vez**.
+> **Convivencia con MTF**: CodeAlkimia publica sus puertos en una banda dedicada **1xxxx** (15432, 18200, 19090, 13000…, parametrizable por `CAK_*_PORT` en `.env`), por lo que **convive con MTF** (puertos estándar) en la misma máquina sin colisión. El wiring interno entre containers no cambia.
 
 ## Estructura
 

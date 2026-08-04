@@ -8,8 +8,11 @@
 #     los editores atómicos cambian el inode y el hot-reload miente).
 #   - Credenciales de desarrollo descartables. En producción, OpenBao.
 #
-# Convive con el stack de MTF en la misma máquina SOLO de a uno por vez
-# (comparten puertos estándar: 5432, 8200, 9090, 3000, etc.).
+# Convive con el stack de MTF en la misma máquina: CodeAlkimia publica sus
+# puertos en una banda dedicada 1xxxx (15432, 18200, 19090, 13000, …) para no
+# colisionar con los puertos estándar de MTF (5432, 8200, 9090, 3000, …). Los
+# puertos son parametrizables por .env (CAK_*_PORT); el wiring interno entre
+# containers usa nombres de servicio + puertos internos y no cambia.
 
 name: docker-codealkimia
 
@@ -29,7 +32,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
-      - "5432:5432"
+      - "${CAK_POSTGRES_PORT:-15432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -59,7 +62,7 @@ services:
       - -s3.config=/etc/seaweedfs/s3.json
       - -metricsPort=9324
     ports:
-      - "8333:8333"   # API S3
+      - "${CAK_SEAWEEDFS_S3_PORT:-18333}:8333"   # API S3
     volumes:
       - seaweed_data:/data
       - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
@@ -91,7 +94,7 @@ services:
       BAO_ADDR: "https://127.0.0.1:8200"
       BAO_SKIP_VERIFY: "true"   # CLI/healthcheck dentro del container (cert self-signed); la app valida con la CA
     ports:
-      - "8200:8200"
+      - "${CAK_OPENBAO_PORT:-18200}:8200"
     command: ["server", "-config=/openbao/config.hcl"]
     volumes:
       - openbao_data:/openbao/file
@@ -124,7 +127,7 @@ services:
       - --storage.tsdb.retention.time=15d
       - --web.enable-lifecycle
     ports:
-      - "9090:9090"
+      - "${CAK_PROMETHEUS_PORT:-19090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
@@ -149,7 +152,7 @@ services:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
     ports:
-      - "9093:9093"
+      - "${CAK_ALERTMANAGER_PORT:-19093}:9093"
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
@@ -172,8 +175,8 @@ services:
     image: axllent/mailpit:v1.30.5
     container_name: cak-mailpit
     ports:
-      - "8025:8025"   # UI web (bandeja)
-      - "1025:1025"   # SMTP
+      - "${CAK_MAILPIT_UI_PORT:-18025}:8025"   # UI web (bandeja)
+      - "${CAK_MAILPIT_SMTP_PORT:-11025}:1025"   # SMTP
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 15s
@@ -197,7 +200,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
     ports:
-      - "3000:3000"
+      - "${CAK_GRAFANA_PORT:-13000}:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -227,7 +230,7 @@ services:
     environment:
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     ports:
-      - "9187:9187"
+      - "${CAK_POSTGRES_EXPORTER_PORT:-19187}:9187"
     restart: unless-stopped
     depends_on:
       postgres:
@@ -249,7 +252,7 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
     ports:
-      - "9100:9100"
+      - "${CAK_NODE_EXPORTER_PORT:-19100}:9100"
     restart: unless-stopped
     networks:
       - cak-network
@@ -268,7 +271,7 @@ services:
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
     ports:
-      - "8081:8080"
+      - "${CAK_CADVISOR_PORT:-18081}:8080"
     restart: unless-stopped
     networks:
       - cak-network
@@ -285,7 +288,7 @@ services:
     container_name: cak-node
     working_dir: /workspace
     ports:
-      - "4200:4200"   # ng serve de la consola (make serve-console)
+      - "${CAK_CONSOLE_PORT:-14200}:4200"   # ng serve de la consola (make serve-console)
     environment:
       COREPACK_HOME: /cache/corepack
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
