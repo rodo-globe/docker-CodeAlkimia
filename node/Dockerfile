@@ -5,11 +5,14 @@ FROM node:22-bookworm
 
 RUN corepack enable
 
-# Dependencias del SO para Chromium (headless), horneadas en la imagen, para el
-# harness de validación visual / e2e de la consola (Playwright). El binario de
-# Chromium se baja con `make screenshots` (versión pineada del repo) hacia
-# PLAYWRIGHT_BROWSERS_PATH, un directorio escribible por cualquier uid.
+# Deps del SO + binario de Chromium (headless) horneados en la imagen, para el
+# harness de validación visual / e2e de la consola (Playwright). Se hornea el
+# navegador (no solo las deps): así `make screenshots` no descarga nada en
+# runtime — funciona offline y no se cuelga tras recrear el contenedor. La
+# versión de Playwright va pineada a la del lockfile del repo (console usa
+# 1.62.1); si se bumpea Playwright, rebuildear la imagen. Todo queda legible +
+# ejecutable por cualquier uid (el harness corre con el uid del host).
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npx -y playwright install-deps chromium \
-    && mkdir -p /ms-playwright \
-    && chmod -R 0777 /ms-playwright
+RUN mkdir -p /ms-playwright \
+    && npx -y playwright@1.62.1 install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright

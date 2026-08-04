@@ -124,11 +124,11 @@ seed:
 # credenciales del seed, recorre todas las páginas y abre cada drawer, captura
 # screenshots en console/e2e/_shots/ y FALLA ante errores de consola/runtime.
 # Requiere la app corriendo (make run-core && make serve-console) con el seed
-# cargado (make seed). Chromium se baja la primera vez (idempotente); las deps
-# del SO ya vienen horneadas en la imagen cak-node.
+# cargado (make seed). Chromium (browser + deps del SO) viene horneado en la
+# imagen cak-node; no se descarga nada en runtime.
 screenshots:
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-		cak-node sh -c 'cd console && node_modules/.bin/playwright install chromium >/dev/null 2>&1 || true; node e2e/screenshots.mjs'
+		cak-node sh -c 'cd console && node e2e/screenshots.mjs'
 	@echo "Screenshots en console/e2e/_shots/."
 
 # -----------------------------------------------------------------------------
