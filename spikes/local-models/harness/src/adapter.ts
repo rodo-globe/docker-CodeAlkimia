@@ -80,19 +80,32 @@ export class OpenAiCompatAdapter implements ModelAdapter {
       temperature: opts.temperature ?? 0,
       stream: false,
     };
+    // Reintenta ante errores de red (p.ej. UND_ERR_SOCKET "other side closed":
+    // llama.cpp cierra la conexión keep-alive ociosa entre requests).
     const started = Date.now();
-    const res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify(body),
-    });
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.apiKey}`, Connection: 'close' },
+          body: JSON.stringify(body),
+        });
+        break;
+      } catch (e) {
+        const code = (e as { cause?: { code?: string } }).cause?.code;
+        const retriable = code === 'UND_ERR_SOCKET' || code === 'ECONNRESET' || (e as Error).message === 'fetch failed';
+        if (attempt < 2 && retriable) {
+          await new Promise((r) => setTimeout(r, 400));
+          continue;
+        }
+        throw e;
+      }
+    }
     const wallMs = Date.now() - started;
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      throw new Error(`${this.id}: HTTP ${res.status} ${res.statusText} ${detail.slice(0, 200)}`);
+    if (!res || !res.ok) {
+      const detail = res ? await res.text().catch(() => '') : '';
+      throw new Error(`${this.id}: HTTP ${res?.status ?? '?'} ${res?.statusText ?? 'sin respuesta'} ${detail.slice(0, 200)}`);
     }
     const json = (await res.json()) as ChatCompletion;
     const choice = json.choices?.[0];

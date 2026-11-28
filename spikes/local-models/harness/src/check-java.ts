@@ -68,6 +68,45 @@ export function compileJava(codes: string[]): CompileResult {
   }
 }
 
+export interface RunResult {
+  /** true = compiló y corrió con exit 0; false = falló; null = sin javac. */
+  ok: boolean | null;
+  output: string;
+}
+
+/**
+ * Compila un conjunto de fuentes y **ejecuta** la clase `mainClass` (un test de
+ * comportamiento que llama al código generado y sale != 0 si el comportamiento
+ * es incorrecto). Es la mitad "tests" del check: valida la lógica migrada, no
+ * solo que compile. Devuelve ok=null si no hay javac.
+ */
+export function runJava(codes: string[], mainClass: string): RunResult {
+  if (!javacAvailable()) return { ok: null, output: 'javac/java no disponible (test salteado)' };
+  const dir = mkdtempSync(join(tmpdir(), 'cak-javarun-'));
+  try {
+    const files = codes.map((c) => {
+      const p = join(dir, `${publicTypeName(c)}.java`);
+      writeFileSync(p, stripPackage(c));
+      return p;
+    });
+    try {
+      execFileSync('javac', ['-cp', JAKARTA, '-d', dir, ...files], { stdio: 'pipe' });
+    } catch (e) {
+      const err = e as { stderr?: Buffer; stdout?: Buffer };
+      return { ok: false, output: `no compila: ${((err.stderr?.toString() || err.stdout?.toString() || '').trim()).slice(0, 200).replace(/\s+/g, ' ')}` };
+    }
+    try {
+      const out = execFileSync('java', ['-cp', `${dir}:${JAKARTA}`, mainClass], { stdio: 'pipe' });
+      return { ok: true, output: out.toString().trim() };
+    } catch (e) {
+      const err = e as { stderr?: Buffer; stdout?: Buffer };
+      return { ok: false, output: `test falló: ${((err.stdout?.toString() || err.stderr?.toString() || '').trim()).slice(0, 200).replace(/\s+/g, ' ')}` };
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Stubs mínimos para compilar entidades que referencian al modelo vecino. */
 export const STUB_CLIENTE = 'public class Cliente { private Long id; public Long getId() { return id; } }';
 export const STUB_ESTADO_PEDIDO = 'public enum EstadoPedido { pendiente, confirmado }';

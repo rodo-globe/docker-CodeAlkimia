@@ -7,7 +7,7 @@
  * Agregar un caso = una entrada acá; agregar un modelo no toca los casos.
  */
 
-import { STUB_CLIENTE, STUB_ESTADO_PEDIDO, compileJava } from './check-java.ts';
+import { STUB_CLIENTE, STUB_ESTADO_PEDIDO, compileJava, runJava } from './check-java.ts';
 
 export interface CaseResult {
   pass: boolean;
@@ -108,6 +108,44 @@ public class Pedido {
     // getters/setters omitidos
 }`;
 
+// Fixture de lógica de negocio (caja negra): la validación del monto del pedido.
+const VALIDAR_SEAM = `package io.ejemplo.service;
+
+import java.math.BigDecimal;
+
+/** Lanza ValidacionException si el monto no es > 0. */
+public class PedidoService {
+
+    public void validarMonto(BigDecimal monto) {
+        if (monto == null || monto.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ValidacionException("El monto debe ser mayor a cero");
+        }
+    }
+}`;
+
+// Test de comportamiento: llama al código generado con varias entradas y sale
+// != 0 si la lógica es incorrecta. Referencia la clase/metodo del contrato pedido.
+const TEST_VALIDAR = `import java.math.BigDecimal;
+
+public class TestValidar {
+    public static void main(String[] args) {
+        Validador v = new Validador();
+        expect(v, new BigDecimal("10.00"), false);
+        expect(v, new BigDecimal("0.00"), true);
+        expect(v, new BigDecimal("-5"), true);
+        expect(v, null, true);
+        System.out.println("OK");
+    }
+    static void expect(Validador v, BigDecimal m, boolean debeFallar) {
+        boolean fallo = false;
+        try { v.validar(m); } catch (Throwable t) { fallo = true; }
+        if (fallo != debeFallar) {
+            System.out.println("mal en monto=" + m + " esperaba throw=" + debeFallar);
+            System.exit(1);
+        }
+    }
+}`;
+
 export const CASES: Case[] = [
   {
     id: 'tabla-cliente-jpa',
@@ -168,6 +206,35 @@ Destino: **Spring Boot (Spring Data JPA, jakarta.persistence)**. Generá la enti
         { name: 'fecha_creacion mapeada', ok: has(/fecha_creacion/) || has(/\bfechaCreacion\b/) },
         { name: 'nullable=false', ok: has(/nullable\s*=\s*false/) },
       ], [code, STUB_CLIENTE, STUB_ESTADO_PEDIDO]));
+    },
+  },
+  {
+    id: 'funcion-validar-monto',
+    taskType: 'unit-migration',
+    system:
+      'Sos un migrador de sistemas legacy. Migrás la lógica de negocio del origen al destino preservando el comportamiento. Respondé ÚNICAMENTE con el código destino dentro de un bloque ```java, sin explicaciones.',
+    user: `Origen (Seam 2 + JSF, Java):
+
+\`\`\`java
+${VALIDAR_SEAM}
+\`\`\`
+
+Destino: una clase Java plana y autocontenida (sin anotaciones de framework ni clases externas) llamada **Validador**, con un método público **void validar(java.math.BigDecimal monto)**, preservando la lógica de validación. El método debe lanzar una **java.lang.IllegalArgumentException** cuando el monto es null o menor o igual a 0, y no lanzar nada cuando es mayor a 0.`,
+    check(output: string): CaseResult {
+      const code = extractCode(output);
+      const run = runJava([code, TEST_VALIDAR], 'TestValidar');
+      if (run.ok === null) {
+        // Sin javac: fallback estructural (más débil).
+        const has = (re: RegExp): boolean => re.test(code);
+        return assertAll([
+          { name: 'clase Validador', ok: has(/class\s+Validador\b/) },
+          { name: 'método validar', ok: has(/\bvoid\s+validar\s*\(/) },
+          { name: 'valida el monto', ok: has(/compareTo|signum|ZERO|<=\s*0|<\s*=\s*0/) },
+          { name: 'lanza excepción', ok: has(/\bthrow\b/) },
+        ]);
+      }
+      // Con javac: el test de comportamiento ES el check.
+      return assertAll([{ name: run.ok ? 'test de comportamiento' : `comportamiento [${run.output}]`, ok: run.ok }]);
     },
   },
 ];

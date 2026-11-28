@@ -44,7 +44,8 @@ for (const def of targets) {
         `${v.pass ? '✓' : '✗'}  ${c.id.padEnd(20)} score=${(v.score * 100).toFixed(0).padStart(3)}%  ${r.tokensPerSec.toFixed(0).padStart(3)} tok/s  ${(r.wallMs / 1000).toFixed(1)}s  ${v.detail}`,
       );
     } catch (e) {
-      console.log(`✗  ${c.id.padEnd(20)} ERROR  ${(e as Error).message}`);
+      const cause = (e as { cause?: { message?: string; code?: string } }).cause;
+      console.log(`✗  ${c.id.padEnd(20)} ERROR  ${(e as Error).message}  ${cause?.code ?? ''} ${cause?.message ?? ''}`);
     }
   }
 }
