@@ -146,6 +146,43 @@ public class TestValidar {
     }
 }`;
 
+// Fixture de cálculo con comportamiento EXACTO a preservar (bug-for-bug): el
+// legado TRUNCA a 2 decimales (RoundingMode.DOWN), no redondea. Si el modelo
+// "moderniza" a HALF_UP, da un resultado distinto y falla el test.
+const CALCULO_SEAM = `package io.ejemplo.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+public class CalculadoraImpuesto {
+
+    /** Total con IVA (21%). El legado TRUNCA a 2 decimales (no redondea). */
+    public BigDecimal totalConIva(BigDecimal neto) {
+        BigDecimal conIva = neto.multiply(new BigDecimal("1.21"));
+        return conIva.setScale(2, RoundingMode.DOWN);
+    }
+}`;
+
+// Test de comportamiento: 4.13 * 1.21 = 4.9973 → truncado 4.99 (redondeado seria
+// 5.00). Ese input discrimina truncado vs. redondeo.
+const TEST_CALC = `import java.math.BigDecimal;
+
+public class TestCalc {
+    public static void main(String[] args) {
+        Calculadora c = new Calculadora();
+        eq(c.totalConIva(new BigDecimal("100.00")), "121.00");
+        eq(c.totalConIva(new BigDecimal("10.00")), "12.10");
+        eq(c.totalConIva(new BigDecimal("4.13")), "4.99"); // truncado, NO 5.00
+        System.out.println("OK");
+    }
+    static void eq(BigDecimal got, String exp) {
+        if (got == null || got.compareTo(new BigDecimal(exp)) != 0) {
+            System.out.println("mal: esperaba " + exp + " y dio " + got);
+            System.exit(1);
+        }
+    }
+}`;
+
 export const CASES: Case[] = [
   {
     id: 'tabla-cliente-jpa',
@@ -235,6 +272,33 @@ Destino: una clase Java plana y autocontenida (sin anotaciones de framework ni c
       }
       // Con javac: el test de comportamiento ES el check.
       return assertAll([{ name: run.ok ? 'test de comportamiento' : `comportamiento [${run.output}]`, ok: run.ok }]);
+    },
+  },
+  {
+    id: 'calculo-bug-for-bug',
+    taskType: 'unit-migration',
+    system:
+      'Sos un migrador de sistemas legacy. Migrás la lógica del origen al destino preservando el comportamiento EXACTO, incluso detalles como el redondeo — no lo modernices. Respondé ÚNICAMENTE con el código destino dentro de un bloque ```java, sin explicaciones.',
+    user: `Origen (Seam 2 + JSF, Java):
+
+\`\`\`java
+${CALCULO_SEAM}
+\`\`\`
+
+Destino: una clase Java plana y autocontenida llamada **Calculadora**, con un método público **java.math.BigDecimal totalConIva(java.math.BigDecimal neto)**. **Preservá el comportamiento numérico EXACTO del legado** (mismo factor, misma estrategia de decimales). No lo "mejores".`,
+    check(output: string): CaseResult {
+      const code = extractCode(output);
+      const run = runJava([code, TEST_CALC], 'TestCalc');
+      if (run.ok === null) {
+        const has = (re: RegExp): boolean => re.test(code);
+        return assertAll([
+          { name: 'clase Calculadora', ok: has(/class\s+Calculadora\b/) },
+          { name: 'método totalConIva', ok: has(/totalConIva\s*\(/) },
+          { name: 'factor 1.21', ok: has(/1\.21/) },
+          { name: 'trunca (DOWN), no redondea', ok: has(/DOWN|FLOOR|truncat/i) && !has(/HALF_UP|HALF_EVEN/) },
+        ]);
+      }
+      return assertAll([{ name: run.ok ? 'comportamiento exacto' : `comportamiento [${run.output}]`, ok: run.ok }]);
     },
   },
 ];
