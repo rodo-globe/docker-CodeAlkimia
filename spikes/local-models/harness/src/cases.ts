@@ -7,11 +7,20 @@
  * Agregar un caso = una entrada acá; agregar un modelo no toca los casos.
  */
 
+import { STUB_CLIENTE, STUB_ESTADO_PEDIDO, compileJava } from './check-java.ts';
+
 export interface CaseResult {
   pass: boolean;
   /** 0..1 — fracción de asserts que pasaron. */
   score: number;
   detail: string;
+}
+
+/** Suma el assert de compilación (si hay javac) a los estructurales. */
+function withCompile(structural: { name: string; ok: boolean }[], codes: string[]): { name: string; ok: boolean }[] {
+  const comp = compileJava(codes);
+  if (comp.ok === null) return structural; // sin javac: solo estructural
+  return [...structural, { name: comp.ok ? 'compila' : `compila [${comp.errors}]`, ok: comp.ok }];
 }
 
 export interface Case {
@@ -66,6 +75,39 @@ public class Cliente {
     // getters/setters omitidos
 }`;
 
+// Fixture mas rico (caja negra): la entidad `Pedido`, con FK, enum, decimal y fecha.
+const PEDIDO_SEAM = `package io.ejemplo.model;
+
+import java.math.BigDecimal;
+import java.util.Date;
+import javax.persistence.*;
+
+@Entity
+@Table(name = "pedido")
+public class Pedido {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "cliente_id", nullable = false)
+    private Cliente cliente;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal monto;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private EstadoPedido estado;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "fecha_creacion", nullable = false)
+    private Date fechaCreacion;
+
+    // getters/setters omitidos
+}`;
+
 export const CASES: Case[] = [
   {
     id: 'tabla-cliente-jpa',
@@ -82,7 +124,7 @@ Destino: **Spring Boot (Spring Data JPA, jakarta.persistence)**. Generá la enti
     check(output: string): CaseResult {
       const code = extractCode(output);
       const has = (re: RegExp): boolean => re.test(code);
-      return assertAll([
+      return assertAll(withCompile([
         { name: '@Entity', ok: has(/@Entity\b/) },
         { name: '@Table(name="cliente")', ok: has(/@Table\s*\(\s*name\s*=\s*"cliente"/) },
         { name: 'jakarta.persistence (no javax)', ok: has(/jakarta\.persistence/) && !has(/javax\.persistence/) },
@@ -94,7 +136,38 @@ Destino: **Spring Boot (Spring Data JPA, jakarta.persistence)**. Generá la enti
         { name: 'nombre length=120', ok: has(/length\s*=\s*120/) },
         { name: 'email length=200', ok: has(/length\s*=\s*200/) },
         { name: 'nullable=false', ok: has(/nullable\s*=\s*false/) },
-      ]);
+      ], [code]));
+    },
+  },
+  {
+    id: 'tabla-pedido-jpa',
+    taskType: 'unit-migration',
+    system:
+      'Sos un migrador de sistemas legacy. Migrás el código fuente de origen al stack destino que se indica, preservando la estructura de datos y las restricciones. Respondé ÚNICAMENTE con el código destino dentro de un bloque ```java, sin explicaciones.',
+    user: `Origen (Seam 2 + JSF, JPA 2.0 con javax.persistence):
+
+\`\`\`java
+${PEDIDO_SEAM}
+\`\`\`
+
+Destino: **Spring Boot (Spring Data JPA, jakarta.persistence)**. Generá la entidad equivalente. Mantené el nombre de tabla, la relación con Cliente (FK cliente_id), el enum EstadoPedido mapeado como texto, el decimal con su precisión/escala, la fecha y las restricciones (not null).`,
+    check(output: string): CaseResult {
+      const code = extractCode(output);
+      const has = (re: RegExp): boolean => re.test(code);
+      return assertAll(withCompile([
+        { name: '@Entity', ok: has(/@Entity\b/) },
+        { name: '@Table(name="pedido")', ok: has(/@Table\s*\(\s*name\s*=\s*"pedido"/) },
+        { name: 'jakarta.persistence (no javax)', ok: has(/jakarta\.persistence/) && !has(/javax\.persistence/) },
+        { name: '@Id + @GeneratedValue', ok: has(/@Id\b/) && has(/@GeneratedValue/) },
+        { name: 'FK @ManyToOne a Cliente', ok: has(/@ManyToOne/) && has(/\bCliente\b/) },
+        { name: '@JoinColumn(name="cliente_id")', ok: has(/@JoinColumn\s*\([^)]*name\s*=\s*"cliente_id"/) },
+        { name: 'enum @Enumerated(STRING)', ok: has(/@Enumerated\s*\(\s*(EnumType\.)?STRING\s*\)/) },
+        { name: 'campo estado:EstadoPedido', ok: has(/\bEstadoPedido\s+estado\b/) },
+        { name: 'monto:BigDecimal', ok: has(/\bBigDecimal\s+monto\b/) },
+        { name: 'decimal precision/scale', ok: has(/precision\s*=\s*12/) && has(/scale\s*=\s*2/) },
+        { name: 'fecha_creacion mapeada', ok: has(/fecha_creacion/) || has(/\bfechaCreacion\b/) },
+        { name: 'nullable=false', ok: has(/nullable\s*=\s*false/) },
+      ], [code, STUB_CLIENTE, STUB_ESTADO_PEDIDO]));
     },
   },
 ];

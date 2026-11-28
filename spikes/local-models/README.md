@@ -45,11 +45,24 @@ Se reutilizan solo las estructuras **puras** del motor como librería: la abstra
 - **Toolchain destino** en el container del spike (javac/maven, node/tsc).
 - Definir los **asserts/tests** de cada caso (el oráculo).
 
-## Cómo se correría (previsto)
+## Cómo se corre
+
+El harness está en `harness/` (ver también `serving.md` para los endpoints). Corre
+en un container con node + JDK (el JDK es para el check de compilación de los
+destinos Java), con `--network host` para alcanzar la Station AI. Desde `harness/`:
 
 ```
-make -C spikes/local-models shootout        # corre todos los casos × todos los modelos
-make -C spikes/local-models shootout MODEL=qwen3-coder   # un solo sabor
+export CAK_STATION_LLM_KEY=<key del server>
+make shootout                      # todos los casos × todos los modelos disponibles
+make shootout ARGS=--model=qwen3coder   # un solo sabor
+make smoke                         # prueba de conectividad
 ```
 
-Salida: una tabla `(modelo × caso → pass/fail)` + métricas, y la evidencia (prompts, respuestas, logs de compilación) guardada en `spikes/local-models/_runs/<timestamp>/`.
+Salida: por modelo, cada caso con `pass/score` (estructural **+ compila**) y
+métricas (`tok/s`, tiempo), y una matriz resumen comparable.
+
+**Chequeo**: cada caso corre asserts estructurales sobre el destino generado y,
+si hay `javac` (está en el runtime), **compila** el código con `jakarta.persistence`
+en el classpath — si no compila, no es código válido. Corriendo el harness suelto
+(sin el container, p.ej. en la Mac M con node 22) el check de compilación se saltea
+y quedan solo los estructurales.
