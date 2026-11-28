@@ -431,4 +431,55 @@ Destino: una clase Java plana y autocontenida llamada **PedidoService**, con un 
       return assertAll([{ name: run.ok ? 'cálculo encadenado exacto' : `cálculo [${run.output}]`, ok: run.ok }]);
     },
   },
+  {
+    // Tarea de RAZONAMIENTO, no de código: resolver una referencia ambigua
+    // siguiendo el tipo de retorno (US-019). Respuesta objetiva (la correcta es B).
+    id: 'inferencia-arista-ambigua',
+    taskType: 'semantic-pass',
+    system:
+      'Sos un analizador de código. Resolvés referencias ambiguas eligiendo la candidata correcta según el contexto. Respondé ÚNICAMENTE con la letra (A, B o C), sin nada más.',
+    user: `En este TypeScript, la llamada \`r.save(order)\` podría referirse a varias funciones \`save\` del proyecto. Según el contexto, ¿a cuál se refiere?
+
+\`\`\`typescript
+function getRepo(): OrderRepository {
+  return new OrderRepository();
+}
+const r = getRepo();
+r.save(order);
+\`\`\`
+
+Candidatas:
+A) UserRepository.save — ./repositories/user-repository.ts
+B) OrderRepository.save — ./repositories/order-repository.ts
+C) save (función libre) — ./utils/persist.ts
+
+Respondé SOLO con la letra (A, B o C).`,
+    check(output: string): CaseResult {
+      const m = output.match(/\b([ABC])\b/);
+      const elegida = m ? m[1] : '?';
+      return assertAll([{ name: elegida === 'B' ? 'eligió B (correcta)' : `eligió ${elegida} (esperaba B)`, ok: elegida === 'B' }]);
+    },
+  },
+  {
+    // Tarea de RAZONAMIENTO subjetiva: proponer arquitectura destino. El chequeo
+    // es por COBERTURA de dimensiones (no de calidad — eso necesitaría un juez).
+    id: 'arquitectura-propuesta',
+    taskType: 'paradigm-mapping',
+    system:
+      'Sos un arquitecto de software. Proponés la arquitectura del sistema destino (patrones y reglas), en prosa concisa, no código.',
+    user: `Un sistema legacy (Seam 2 + JSF) tiene: pantallas JSF, componentes Seam con la lógica de negocio, entidades JPA sobre MySQL, y un punto de integración que envía emails de confirmación a un SMTP externo. Se migra a **React + Spring Boot**.
+
+Proponé la **arquitectura del destino** (patrones y reglas para que todo salga uniforme). Cubrí al menos: (1) persistencia, (2) capas (dónde va la lógica de negocio), (3) manejo de errores, (4) el borde con el frontend, (5) cómo tratar el punto de integración (el email). Conciso.`,
+    check(output: string): CaseResult {
+      const t = output.toLowerCase();
+      const cov = (res: RegExp[]): boolean => res.some((r) => r.test(t));
+      return assertAll([
+        { name: 'persistencia', ok: cov([/repositor/, /spring data/, /jpa/, /persist/]) },
+        { name: 'capas/servicio', ok: cov([/servic/, /capa/, /layer/]) },
+        { name: 'manejo de errores', ok: cov([/error/, /excepci/, /exception/, /controlleradvice/, /handler/]) },
+        { name: 'borde frontend', ok: cov([/dto/, /controller/, /endpoint/, /\bapi\b/, /rest/]) },
+        { name: 'punto de integración (email)', ok: cov([/email/, /mail/, /smtp/, /adapter/, /integraci/]) },
+      ]);
+    },
+  },
 ];

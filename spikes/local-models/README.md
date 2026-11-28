@@ -66,3 +66,38 @@ si hay `javac` (está en el runtime), **compila** el código con `jakarta.persis
 en el classpath — si no compila, no es código válido. Corriendo el harness suelto
 (sin el container, p.ej. en la Mac M con node 22) el check de compilación se saltea
 y quedan solo los estructurales.
+
+Para **volcar la salida completa** de un caso (texto + razonamiento) y leerla a
+mano — útil en los casos subjetivos como arquitectura, donde el score no captura
+la calidad — está `src/dump.ts`:
+
+```
+node --experimental-strip-types src/dump.ts arquitectura-propuesta
+# escribe out/<caso>.<modelo>.md con la respuesta de cada modelo
+```
+
+## Resultado — primera tanda (2026-11-28, decisión #51)
+
+Golden set de **8 casos** (6 migración unitaria con oráculo ejecutable + 2 de
+razonamiento) contra `qwen38` (genérico) y `qwen3coder` (código) en la Station AI:
+
+- **Correctitud: empate 100%** en los 8 casos.
+- **Performance: `qwen3coder` 10-45× más rápido** (73-75 vs. 17-24 tok/s).
+- **Migración unitaria**: el coder domina (misma correctitud, mucho más barato).
+- **Arquitectura**: el check por cobertura no diferencia, pero **leídas las dos
+  propuestas** (`out/arquitectura-propuesta.*.md`), **`qwen38` es claramente
+  superior** — resuelve el email con outbox transaccional (consistencia
+  distribuida), separa aplicación/dominio, suma migraciones versionadas e
+  idempotencia; el coder manda el email sincrónico y aplana capas.
+
+**Configuración del producto**: `qwen3coder` para migración unitaria, `qwen38`
+para arquitectura / paradigm-mapping. El grader de tareas subjetivas (US-016)
+necesita **juez LLM/humano**, no un check de keywords.
+
+## Pendiente (post-desarrollo): correr el golden set contra API externa
+
+Cuando el producto esté más maduro, correr **el mismo golden set** contra modelos
+de **API** (OpenAI, cuenta de Rodo): un modelo **frontier** para arquitectura y
+uno **barato** para migración simple, para comparar **costo/calidad local vs. API**
+y **presentar ambos casos al cliente**. Es agregar un sabor más en `src/models.ts`
+(un adapter de API externa) — los casos no cambian.
