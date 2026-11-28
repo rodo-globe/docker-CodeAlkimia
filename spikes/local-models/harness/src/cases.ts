@@ -183,6 +183,81 @@ public class TestCalc {
     }
 }`;
 
+// Fixture de lógica con estado (máquina de estados): confirmar un pedido es
+// idempotente/seguro — no se puede confirmar uno ya confirmado.
+const CONFIRMAR_SEAM = `package io.ejemplo.model;
+
+public class Pedido {
+
+    private String estado = "pendiente"; // "pendiente" | "confirmado"
+
+    public String getEstado() {
+        return estado;
+    }
+
+    /** Confirma el pedido. Un pedido ya confirmado no se puede confirmar de nuevo. */
+    public void confirmar() {
+        if ("confirmado".equals(estado)) {
+            throw new IllegalStateException("El pedido ya esta confirmado");
+        }
+        estado = "confirmado";
+    }
+}`;
+
+// Test: pendiente -> confirmar -> confirmado; confirmar de nuevo -> lanza.
+const TEST_CONFIRMAR = `public class TestConfirmar {
+    public static void main(String[] args) {
+        Pedido p = new Pedido();
+        eq(p.getEstado(), "pendiente");
+        p.confirmar();
+        eq(p.getEstado(), "confirmado");
+        boolean lanzo = false;
+        try { p.confirmar(); } catch (Throwable t) { lanzo = true; }
+        if (!lanzo) { System.out.println("permitio doble confirmacion"); System.exit(1); }
+        System.out.println("OK");
+    }
+    static void eq(String got, String exp) {
+        if (!exp.equals(got)) { System.out.println("estado mal: " + got + " esperaba " + exp); System.exit(1); }
+    }
+}`;
+
+// Fixture de cálculo encadenado (orden + precisión): descuento 10% -> IVA 21%
+// -> truncado. Sensible a reordenar operaciones o redondear pasos intermedios.
+const PRECIO_SEAM = `package io.ejemplo.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+public class PedidoService {
+
+    private BigDecimal descuento = new BigDecimal("0.10");
+
+    /** base * (1 - descuento) * 1.21, truncado a 2 decimales. */
+    public BigDecimal precioFinal(BigDecimal base) {
+        BigDecimal conDesc = base.multiply(BigDecimal.ONE.subtract(descuento));
+        BigDecimal conIva = conDesc.multiply(new BigDecimal("1.21"));
+        return conIva.setScale(2, RoundingMode.DOWN);
+    }
+}`;
+
+// 100 -> 90 -> 108.90 ; 4.13 -> 3.717 -> 4.49757 -> truncado 4.49.
+const TEST_PRECIO = `import java.math.BigDecimal;
+
+public class TestPrecio {
+    public static void main(String[] args) {
+        PedidoService s = new PedidoService();
+        eq(s.precioFinal(new BigDecimal("100")), "108.90");
+        eq(s.precioFinal(new BigDecimal("4.13")), "4.49");
+        System.out.println("OK");
+    }
+    static void eq(BigDecimal got, String exp) {
+        if (got == null || got.compareTo(new BigDecimal(exp)) != 0) {
+            System.out.println("mal: esperaba " + exp + " dio " + got);
+            System.exit(1);
+        }
+    }
+}`;
+
 export const CASES: Case[] = [
   {
     id: 'tabla-cliente-jpa',
@@ -299,6 +374,61 @@ Destino: una clase Java plana y autocontenida llamada **Calculadora**, con un m�
         ]);
       }
       return assertAll([{ name: run.ok ? 'comportamiento exacto' : `comportamiento [${run.output}]`, ok: run.ok }]);
+    },
+  },
+  {
+    id: 'estado-confirmar-pedido',
+    taskType: 'unit-migration',
+    system:
+      'Sos un migrador de sistemas legacy. Migrás la lógica del origen al destino preservando el comportamiento EXACTO, incluida la máquina de estados. Respondé ÚNICAMENTE con el código destino dentro de un bloque ```java, sin explicaciones.',
+    user: `Origen (Seam 2 + JSF, Java):
+
+\`\`\`java
+${CONFIRMAR_SEAM}
+\`\`\`
+
+Destino: una clase Java plana y autocontenida llamada **Pedido**, con **String getEstado()** (estado inicial "pendiente") y **void confirmar()**. Preservá la máquina de estados: \`confirmar\` pasa de "pendiente" a "confirmado", y **lanza una excepción** si ya está "confirmado" (no se puede confirmar dos veces).`,
+    check(output: string): CaseResult {
+      const code = extractCode(output);
+      const run = runJava([code, TEST_CONFIRMAR], 'TestConfirmar');
+      if (run.ok === null) {
+        const has = (re: RegExp): boolean => re.test(code);
+        return assertAll([
+          { name: 'clase Pedido', ok: has(/class\s+Pedido\b/) },
+          { name: 'método confirmar', ok: has(/\bvoid\s+confirmar\s*\(/) },
+          { name: 'getEstado', ok: has(/getEstado\s*\(/) },
+          { name: 'rechaza doble confirmación', ok: has(/\bthrow\b/) },
+        ]);
+      }
+      return assertAll([{ name: run.ok ? 'máquina de estados' : `estados [${run.output}]`, ok: run.ok }]);
+    },
+  },
+  {
+    id: 'calculo-encadenado',
+    taskType: 'unit-migration',
+    system:
+      'Sos un migrador de sistemas legacy. Migrás la lógica del origen al destino preservando el comportamiento numérico EXACTO (orden de operaciones, factores y estrategia de decimales). No lo modernices. Respondé ÚNICAMENTE con el código destino dentro de un bloque ```java, sin explicaciones.',
+    user: `Origen (Seam 2 + JSF, Java):
+
+\`\`\`java
+${PRECIO_SEAM}
+\`\`\`
+
+Destino: una clase Java plana y autocontenida llamada **PedidoService**, con un método público **java.math.BigDecimal precioFinal(java.math.BigDecimal base)**. Preservá el **cálculo exacto**: mismo descuento, mismo orden de operaciones, mismo factor de IVA y misma estrategia de truncado.`,
+    check(output: string): CaseResult {
+      const code = extractCode(output);
+      const run = runJava([code, TEST_PRECIO], 'TestPrecio');
+      if (run.ok === null) {
+        const has = (re: RegExp): boolean => re.test(code);
+        return assertAll([
+          { name: 'clase PedidoService', ok: has(/class\s+PedidoService\b/) },
+          { name: 'método precioFinal', ok: has(/precioFinal\s*\(/) },
+          { name: 'descuento 0.10', ok: has(/0\.10|0\.1\b/) },
+          { name: 'IVA 1.21', ok: has(/1\.21/) },
+          { name: 'trunca (DOWN)', ok: has(/DOWN|FLOOR/i) && !has(/HALF_UP|HALF_EVEN/) },
+        ]);
+      }
+      return assertAll([{ name: run.ok ? 'cálculo encadenado exacto' : `cálculo [${run.output}]`, ok: run.ok }]);
     },
   },
 ];
