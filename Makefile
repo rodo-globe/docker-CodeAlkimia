@@ -94,6 +94,9 @@ run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
 		-e CAK_OWNER_DATABASE_URL=postgresql://cak_user:password@postgres:5432/codealkimia \
+		-e CAK_S3_ENDPOINT=http://seaweedfs:8333 \
+		-e CAK_S3_ACCESS_KEY=cak-dev-key -e CAK_S3_SECRET_KEY=cak-dev-secret \
+		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
 
@@ -118,6 +121,9 @@ stop-dev:
 seed:
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_OWNER_DATABASE_URL=postgresql://cak_user:password@postgres:5432/codealkimia \
+		-e CAK_S3_ENDPOINT=http://seaweedfs:8333 \
+		-e CAK_S3_ACCESS_KEY=cak-dev-key -e CAK_S3_SECRET_KEY=cak-dev-secret \
+		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
 		cak-node sh -c 'cd core && node scripts/seed.ts'
 
 # Validación visual / e2e de la consola: loguea de forma determinista con las
