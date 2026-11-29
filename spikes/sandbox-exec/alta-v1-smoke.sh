@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Smoke HOM-002 it.4b-ii — V1 de una funcion REAL con DB y borde: PedidoService.alta.
+# El LLM migra alta dependiendo de ports provistos; el harness inyecta un doble de
+# repositorio sembrado desde el fixture canonico (decision #58) y un spy de
+# notificacion que cuenta los emails (verificacion de interaccion, decision #59);
+# el broker compila+corre el harness aislado.
+#
+# Requiere: stack dev con cak-exec-broker, core construido, y el modelo local.
+# Pasar la key por entorno (NO queda en disco del repo):
+#   CAK_STATION_LLM_KEY=... CAK_OPENAI_BASE_URL=http://<host>:8094/v1 \
+#   CAK_LOCAL_CODE_MODEL='unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q6_K' \
+#   bash alta-v1-smoke.sh
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+: "${CAK_STATION_LLM_KEY:?set CAK_STATION_LLM_KEY}"
+: "${CAK_OPENAI_BASE_URL:?set CAK_OPENAI_BASE_URL}"
+: "${CAK_LOCAL_CODE_MODEL:?set CAK_LOCAL_CODE_MODEL}"
+
+docker cp "$HERE/alta-v1.mjs" cak-node:/tmp/alta-v1.mjs
+docker exec \
+  -e CAK_STATION_LLM_KEY="$CAK_STATION_LLM_KEY" \
+  -e CAK_OPENAI_BASE_URL="$CAK_OPENAI_BASE_URL" \
+  -e CAK_LOCAL_CODE_MODEL="$CAK_LOCAL_CODE_MODEL" \
+  -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
+  cak-node node /tmp/alta-v1.mjs
+docker exec cak-node rm -f /tmp/alta-v1.mjs

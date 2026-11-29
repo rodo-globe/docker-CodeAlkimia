@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke
 
 COMPOSE := docker compose
 
@@ -40,6 +40,7 @@ help:
 	@echo "  make screen-v3-smoke  pantalla JSF->React->V3 (render real, LLM) — requiere env del modelo"
 	@echo "  make hom-screen-v3-smoke  V3 de las pantallas REALES de «Pedidos» (alta+listado) — requiere env del modelo"
 	@echo "  make confirmar-v1-smoke  V1 de Pedido.confirmar (funcion con colaborador) — requiere env del modelo"
+	@echo "  make alta-v1-smoke       V1 de PedidoService.alta (DB + borde, con dobles) — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -175,6 +176,12 @@ hom-screen-v3-smoke:
 # harness corriendo aislado en el broker. Gated por el modelo local.
 confirmar-v1-smoke:
 	@bash spikes/sandbox-exec/confirmar-v1-smoke.sh
+
+# V1 de una funcion REAL con DB y borde (HOM-002 it.4b-ii): PedidoService.alta
+# migrada contra ports, verificada con un doble de repositorio (fixture) y un spy
+# de notificacion (cuenta de emails). Gated por el modelo local.
+alta-v1-smoke:
+	@bash spikes/sandbox-exec/alta-v1-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
