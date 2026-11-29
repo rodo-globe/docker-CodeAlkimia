@@ -146,10 +146,11 @@ screenshots:
 # (make up) y el core construido (make build).
 broker-smoke:
 	@bash spikes/sandbox-exec/broker-smoke.sh
+	@bash spikes/sandbox-exec/conformance-smoke.sh
 	@bash spikes/sandbox-exec/broker-app-smoke.sh
 	@bash spikes/sandbox-exec/v3-flow-smoke.sh
 	@bash spikes/sandbox-exec/email-v3-smoke.sh
-	@echo "✅ Broker: verificación auto-disparada + app corriendo + V3 (flujo y borde) OK."
+	@echo "✅ Broker: verificación auto-disparada + conformidad + app corriendo + V3 (flujo y borde) OK."
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
