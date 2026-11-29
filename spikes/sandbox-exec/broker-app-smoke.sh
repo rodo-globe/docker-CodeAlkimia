@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Smoke reproducible del deploy de la app destino vía el broker (decisión #53/#55).
+# El BrokerDeployer real del core (en cak-node, sin socket) le pide al broker
+# construir+correr una app Java mínima; el broker la levanta en la red dedicada
+# cak-apps con un puerto publicado, y el cliente la ALCANZA. Luego la baja.
+#
+# Prerrequisitos: stack dev con cak-exec-broker levantado y el core construido.
+#   bash broker-app-smoke.sh
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BROKER_URL="http://cak-exec-broker:8077"
+PORT=14300
+
+docker cp "$HERE/broker-deploy.mjs" cak-node:/tmp/broker-deploy.mjs
+
+echo "== up: el motor levanta la app destino vía el broker =="
+docker exec -e CAK_EXEC_BROKER_URL="$BROKER_URL" cak-node node /tmp/broker-deploy.mjs up
+
+echo "== la app responde en el puerto publicado del host =="
+sleep 4
+BODY="$(curl -s -m 8 "http://localhost:${PORT}/")"
+echo "respuesta: ${BODY}"
+
+echo "== postura: red dedicada cak-apps (aislada), caps dropeadas, sin privilegios =="
+docker inspect cak-app-hello-demo --format 'net={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}| CapDrop={{.HostConfig.CapDrop}} | Privileged={{.HostConfig.Privileged}}'
+
+echo "== down: el motor baja la app =="
+docker exec -e CAK_EXEC_BROKER_URL="$BROKER_URL" cak-node node /tmp/broker-deploy.mjs down
+
+if echo "$BODY" | grep -q 'corriendo via el broker'; then
+  echo "SMOKE DE APP OK: el motor levanto la app destino, respondio y se bajo"
+else
+  echo "SMOKE DE APP FALLO"; exit 1
+fi
