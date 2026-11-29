@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke
 
 COMPOSE := docker compose
 
@@ -44,6 +44,7 @@ help:
 	@echo "  make confirmar-diff-smoke V1 DIFERENCIAL de confirmar (corre el origen Seam, oraculo empirico) — requiere env del modelo"
 	@echo "  make hom-app-v3-smoke  ENSAMBLADO: app «Pedidos» corriendo + 3 flujos reales por V3 — requiere env del modelo"
 	@echo "  make hom-ui-flow-v3-smoke EVIDENCIA #61: video+trace de un flujo de UI real sobre el full-stack ensamblado"
+	@echo "  make hom-spa-v3-smoke  SPA React MIGRADA: el «listado» migrado a React, ensamblado y driveado (Filtrar) + evidencia — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -208,6 +209,13 @@ hom-app-v3-smoke:
 # construido. La evidencia queda en spikes/sandbox-exec/_evidence/ (gitignored).
 hom-ui-flow-v3-smoke:
 	@bash spikes/sandbox-exec/hom-ui-flow-v3-smoke.sh
+
+# SPA React MIGRADA (HOM-002 it.5b-ii): la pantalla «listado» real migrada a un
+# componente React por el LLM (it.4a), transpilada, ensamblada en una SPA servida por
+# el backend ensamblado y driveada por Playwright (mostrar sembrados + Filtrar por su
+# propia accion), con video + trace como evidencia (#61). Gated por el modelo local.
+hom-spa-v3-smoke:
+	@bash spikes/sandbox-exec/hom-spa-v3-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
