@@ -306,6 +306,41 @@ services:
     networks:
       - cak-network
 
+  # ---------------------------------------------------------------------------
+  # cak-exec-broker — broker de ejecución (decisión #55 / #2 / #53).
+  # La frontera "analizar vs. ejecutar" hecha servicio: el ÚNICO contenedor con
+  # acceso a Docker. El core le pide correr sandboxes de validación por una API
+  # angosta (POST /sandbox/run); el core NUNCA ve el socket.
+  #
+  # SEGURIDAD: el socket del daemon se monta SOLO acá (no en cak-node ni en el
+  # core). El broker arma el `docker run` solo desde campos tipados (buildSandboxArgs),
+  # con la postura de aislamiento SIEMPRE impuesta (--network none --read-only
+  # --cap-drop ALL --user 65534 --no-new-privileges); el request no puede inyectar
+  # --privileged ni montajes de host. Puerto interno (no publicado): solo lo
+  # alcanzan los containers de cak-network. En producción el motor del broker se
+  # endurece a rootless/sysbox (defensa en profundidad) sin tocar el contrato.
+  # ---------------------------------------------------------------------------
+  cak-exec-broker:
+    build: ./exec-broker
+    image: cak-exec-broker:local
+    container_name: cak-exec-broker
+    working_dir: /workspace
+    environment:
+      CAK_EXEC_BROKER_PORT: "8077"
+    volumes:
+      - ../codealkimia:/workspace
+      - /var/run/docker.sock:/var/run/docker.sock   # ÚNICO montaje del socket — aislado al broker
+    command: ["node", "/workspace/exec-broker/dist/main.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8077/healthz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - cak-network
+
 # -----------------------------------------------------------------------------
 # Volúmenes nombrados — persisten entre down y up; se borran solo con
 # ./scripts/dev-down.sh --wipe
