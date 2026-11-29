@@ -69,6 +69,10 @@ cat <<'EOF'
   Build
     cak-node ............. container idle, listo para `make build`
 
+  Ejecución (motor → contenedores, decisión #55)
+    cak-exec-broker ..... interno :8077 (único con acceso a Docker; API angosta)
+                          las apps destino se publican en la banda 143xx
+
   Observabilidad
     Prometheus .......... http://localhost:19090
     Grafana ............. http://localhost:13000   (admin / admin)

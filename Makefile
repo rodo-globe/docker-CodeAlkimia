@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots
+        run-core serve-console stop-dev seed screenshots broker-smoke
 
 COMPOSE := docker compose
 
@@ -34,6 +34,9 @@ help:
 	@echo "  make arch             solo la verificación de arquitectura"
 	@echo "  make test             tests (Vitest) de todos los paquetes"
 	@echo "  make typecheck        tsc --noEmit de todos los paquetes"
+	@echo ""
+	@echo "Verificación en ejecución (broker, decisión #55):"
+	@echo "  make broker-smoke     verificación auto-disparada + app corriendo + V3 (flujo y borde)"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -136,6 +139,17 @@ screenshots:
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
 		cak-node sh -c 'cd console && node e2e/screenshots.mjs'
 	@echo "Screenshots en console/e2e/_shots/."
+
+# Smokes reproducibles del broker de ejecución (decisión #55): el motor dispara
+# la verificación (sandbox aislado), levanta la app destino (accesible) y verifica
+# el flujo V3 incluido el borde del email (mailpit). Requiere el stack levantado
+# (make up) y el core construido (make build).
+broker-smoke:
+	@bash spikes/sandbox-exec/broker-smoke.sh
+	@bash spikes/sandbox-exec/broker-app-smoke.sh
+	@bash spikes/sandbox-exec/v3-flow-smoke.sh
+	@bash spikes/sandbox-exec/email-v3-smoke.sh
+	@echo "✅ Broker: verificación auto-disparada + app corriendo + V3 (flujo y borde) OK."
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
