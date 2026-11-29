@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Smoke reproducible del deploy de la app destino vía el broker (decisión #53/#55).
 # El BrokerDeployer real del core (en cak-node, sin socket) le pide al broker
-# construir+correr una app Java mínima; el broker la levanta en la red dedicada
-# cak-apps con un puerto publicado, y el cliente la ALCANZA. Luego la baja.
+# construir+correr una app Java mínima; el broker la levanta en su red PROPIA del deploy
+# (aislada de cak-network y de otros deploys, #62) con un puerto publicado, y el cliente la ALCANZA. Luego la baja.
 #
 # Prerrequisitos: stack dev con cak-exec-broker levantado y el core construido.
 #   bash broker-app-smoke.sh
@@ -21,7 +21,7 @@ sleep 4
 BODY="$(curl -s -m 8 "http://localhost:${PORT}/")"
 echo "respuesta: ${BODY}"
 
-echo "== postura: red dedicada cak-apps (aislada), caps dropeadas, sin privilegios =="
+echo "== postura: red por-deploy (aislada, #62), caps dropeadas, sin privilegios =="
 docker inspect cak-app-hello-demo --format 'net={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}| CapDrop={{.HostConfig.CapDrop}} | Privileged={{.HostConfig.Privileged}}'
 
 echo "== down: el motor baja la app =="

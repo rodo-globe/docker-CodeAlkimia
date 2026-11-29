@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-sidecar-smoke
 
 COMPOSE := docker compose
 
@@ -45,6 +45,7 @@ help:
 	@echo "  make hom-app-v3-smoke  ENSAMBLADO: app «Pedidos» corriendo + 3 flujos reales por V3 — requiere env del modelo"
 	@echo "  make hom-ui-flow-v3-smoke EVIDENCIA #61: video+trace de un flujo de UI real sobre el full-stack ensamblado"
 	@echo "  make hom-spa-v3-smoke  SPA React MIGRADA: el «listado» migrado a React, ensamblado y driveado (Filtrar) + evidencia — requiere env del modelo"
+	@echo "  make hom-sidecar-smoke DEPLOY MULTI-CONTENEDOR (#62): el broker levanta app + sidecar (allowlisted) en red por-deploy; app lo alcanza por alias"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -216,6 +217,15 @@ hom-ui-flow-v3-smoke:
 # propia accion), con video + trace como evidencia (#61). Gated por el modelo local.
 hom-spa-v3-smoke:
 	@bash spikes/sandbox-exec/hom-spa-v3-smoke.sh
+
+# DEPLOY MULTI-CONTENEDOR (HOM-002 it.5b-iii-a, decisión #62): el broker levanta la app
+# destino JUNTO a un sidecar de dependencia (imagen del allowlist CAK) en una red PROPIA
+# del deploy, aislada de cak-network y de otros deploys; la app alcanza al sidecar por su
+# alias. Prueba conectividad app<->sidecar y que una imagen no-allowlisted se rechaza. No
+# requiere el modelo. Requiere el stack (make up) y el broker con el dist actualizado.
+hom-sidecar-smoke:
+	@docker cp spikes/sandbox-exec/hom-sidecar-smoke.mjs cak-node:/tmp/hom-sidecar-smoke.mjs
+	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/hom-sidecar-smoke.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-sidecar-smoke.mjs; exit $$rc
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
