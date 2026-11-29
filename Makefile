@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke
 
 COMPOSE := docker compose
 
@@ -41,6 +41,7 @@ help:
 	@echo "  make hom-screen-v3-smoke  V3 de las pantallas REALES de «Pedidos» (alta+listado) — requiere env del modelo"
 	@echo "  make confirmar-v1-smoke  V1 de Pedido.confirmar (funcion con colaborador) — requiere env del modelo"
 	@echo "  make alta-v1-smoke       V1 de PedidoService.alta (DB + borde, con dobles) — requiere env del modelo"
+	@echo "  make confirmar-diff-smoke V1 DIFERENCIAL de confirmar (corre el origen Seam, oraculo empirico) — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -182,6 +183,13 @@ confirmar-v1-smoke:
 # de notificacion (cuenta de emails). Gated por el modelo local.
 alta-v1-smoke:
 	@bash spikes/sandbox-exec/alta-v1-smoke.sh
+
+# V1 DIFERENCIAL (HOM-002 it.4d, estrategia de oraculo mas fuerte #57-1): corre la
+# funcion ORIGEN (Seam, saneada) y la DESTINO (migrada) con la misma bateria y
+# compara. El oraculo es empirico (ejecutar el origen), no un valor a mano. «Pedidos»
+# Seam es Java, por eso el origen es corrible. Gated por el modelo local.
+confirmar-diff-smoke:
+	@bash spikes/sandbox-exec/confirmar-diff-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
