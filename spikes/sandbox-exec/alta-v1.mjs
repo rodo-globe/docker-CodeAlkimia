@@ -13,6 +13,7 @@ import { SPRING_BOOT_SERVICE_PROFILE } from '/workspace/core/dist/modules/genera
 import { buildCharacterizationHarness, parsePublicClassName, stripFrameworkScaffolding } from '/workspace/core/dist/modules/equivalence/characterization-harness.js';
 import { BehavioralVerificationService } from '/workspace/core/dist/modules/equivalence/behavioral-verification.service.js';
 import { BrokerRunner } from '/workspace/core/dist/modules/runner/broker-runner.js';
+import { loadSeedDataset } from '/workspace/core/dist/modules/data/seed-loader.js';
 import { existsSync, readFileSync } from 'node:fs';
 
 const KEY = (process.env.CAK_STATION_LLM_KEY ?? (existsSync('/tmp/llmkey') ? readFileSync('/tmp/llmkey', 'utf8') : '')).trim();
@@ -62,6 +63,23 @@ function userMessage(spec, profile) {
     'Generate the destination artifacts now. Respond with ONLY the JSON object.'].join('\n\n');
 }
 
+// El doble de repositorio se SIEMBRA desde el fixture canonico (decision #58): un
+// unico artefacto editable (seed.json, §3.4). Editarlo ahi cambia este doble, el
+// `source` de V2 y la semilla de la app ensamblada — sin "Ada Lovelace" a mano.
+const SEED = loadSeedDataset('/workspace/core/test/fixtures/pedidos-seam/seed.json');
+const jstr = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const FAKE_PERSISTENCE_SRC = [
+  'public class FakePersistence implements PersistencePort {',
+  '  public Cliente findCliente(Long id){',
+  '    if (id == null) return null;',
+  '    long v = id.longValue();',
+  ...SEED['cliente'].map((c) => `    if (v == ${c.id}L) return new Cliente(${c.id}L, ${jstr(c.nombre)});`),
+  '    return null;',
+  '  }',
+  '  public void save(Pedido p){}',
+  '}',
+].join('\n');
+
 // Colaboradores provistos (DATO): tipos de dominio, ports, y los DOBLES (fixture + spy).
 const COLLAB = [
   { name: 'EstadoPedido', content: 'public enum EstadoPedido { pendiente, confirmado; }' },
@@ -70,8 +88,8 @@ const COLLAB = [
   { name: 'Pedido', content: 'import java.math.BigDecimal;\npublic class Pedido { private final Cliente cliente; private final BigDecimal monto; private EstadoPedido estado = EstadoPedido.pendiente; public Pedido(Cliente cliente, BigDecimal monto){ this.cliente=cliente; this.monto=monto; } public Cliente getCliente(){ return cliente; } public BigDecimal getMonto(){ return monto; } public EstadoPedido getEstado(){ return estado; } }' },
   { name: 'PersistencePort', content: 'public interface PersistencePort { Cliente findCliente(Long id); void save(Pedido p); }' },
   { name: 'NotificationPort', content: 'public interface NotificationPort { void enviarConfirmacion(Pedido p); }' },
-  // Doble de repositorio sembrado desde el fixture canonico (cliente 1 = Ada; otros = null).
-  { name: 'FakePersistence', content: 'public class FakePersistence implements PersistencePort { public Cliente findCliente(Long id){ if (id != null && id.equals(1L)) return new Cliente(1L, "Ada Lovelace"); return null; } public void save(Pedido p){} }' },
+  // Doble de repositorio sembrado desde el fixture canonico seed.json (§3.4).
+  { name: 'FakePersistence', content: FAKE_PERSISTENCE_SRC },
   // Spy de notificacion: cuenta los emails enviados (verificacion de interaccion).
   { name: 'RecordingNotification', content: 'public class RecordingNotification implements NotificationPort { private int count = 0; public void enviarConfirmacion(Pedido p){ count++; } public int count(){ return count; } }' },
 ];
