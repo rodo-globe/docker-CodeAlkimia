@@ -14,7 +14,7 @@
 import { BrokerDeployer } from '/workspace/core/dist/modules/runner/broker-deployer.js';
 import { loadSeedDataset } from '/workspace/core/dist/modules/data/seed-loader.js';
 import { createRequire } from 'node:module';
-import { mkdirSync, readdirSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, copyFileSync, writeFileSync } from 'node:fs';
 
 const { chromium } = createRequire('/workspace/console/package.json')('playwright');
 if (!process.env.CAK_EXEC_BROKER_URL) { console.log('falta env CAK_EXEC_BROKER_URL'); process.exit(2); }
@@ -144,6 +144,47 @@ const deployer = new BrokerDeployer(process.env.CAK_EXEC_BROKER_URL);
 const EV = '/tmp/evidence';
 mkdirSync(EV, { recursive: true });
 
+// ---- Subtítulos de evidencia (#61): cada paso lleva una descripción semantica
+//      traducida al IDIOMA DEL PROYECTO; se quema en el video (banner) y se emite
+//      un WebVTT sidecar para subtitulos conmutables en el reproductor. ----
+const L = process.env.CAK_EVIDENCE_LOCALE || 'es';
+const CAPTIONS = {
+  es: {
+    cargado: 'Listado de pedidos: se cargan los 6 pedidos de la base.',
+    alta: 'Alta de pedido: se elige el cliente y el monto, y se crea.',
+    pendiente: 'El pedido nuevo aparece en estado PENDIENTE.',
+    confirmar: 'Se confirma el pedido desde el listado.',
+    confirmado: 'El pedido pasó a CONFIRMADO.',
+  },
+  en: {
+    cargado: 'Orders list: the 6 seeded orders are loaded.',
+    alta: 'New order: pick the customer and amount, then create.',
+    pendiente: 'The new order shows as PENDING.',
+    confirmar: 'Confirm the order from the list.',
+    confirmado: 'The order is now CONFIRMED.',
+  },
+};
+const DICT = CAPTIONS[L] || CAPTIONS.es;
+const cues = [];
+let recStart = 0;
+const cap = async (page, key) => {
+  const text = DICT[key] || key;
+  cues.push({ t: Math.max(0, Date.now() - recStart), text });
+  await page.evaluate((t) => {
+    let el = document.getElementById('cak-cap');
+    if (!el) { el = document.createElement('div'); el.id = 'cak-cap';
+      el.setAttribute('style', 'position:fixed;left:0;right:0;bottom:26px;text-align:center;z-index:99999;pointer-events:none;font-family:system-ui,sans-serif'); document.body.appendChild(el); }
+    el.innerHTML = '<span style="background:rgba(16,16,30,.9);color:#fff;padding:.55rem 1.1rem;border-radius:.45rem;font-size:21px;line-height:1.5;box-shadow:0 2px 14px rgba(0,0,0,.45)">' + t + '</span>';
+  }, text);
+  await page.waitForTimeout(1500); // legible en el video
+};
+const vtt = () => {
+  const fmt = (ms) => new Date(ms).toISOString().substr(11, 12);
+  let out = 'WEBVTT\n\n';
+  cues.forEach((c, i) => { const end = i + 1 < cues.length ? cues[i + 1].t : c.t + 2500; out += `${fmt(c.t)} --> ${fmt(end)}\n${c.text}\n\n`; });
+  return out;
+};
+
 const dep = await deployer.up(appSpec);
 console.log('app ensamblada corriendo en', dep.url);
 let ok = false;
@@ -152,13 +193,16 @@ const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] }
 const context = await browser.newContext({ recordVideo: { dir: EV, size: { width: 1100, height: 720 } } });
 await context.tracing.start({ screenshots: true, snapshots: true, title: 'HOM-002 flujo alta+confirmar' });
 const page = await context.newPage();
+recStart = Date.now();
 try {
   await page.goto(dep.url, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForSelector('#filas tr', { timeout: 15000 });
   const sembrados = await page.locator('#filas tr').count();
   console.log('listado inicial (sembrado) ->', sembrados, 'pedidos');
+  await cap(page, 'cargado');
 
   // Alta: crear un pedido nuevo.
+  await cap(page, 'alta');
   await page.selectOption('#cliente', '1'); // Ada
   await page.fill('#monto', '777.00');
   await page.click('#crear');
@@ -166,12 +210,15 @@ try {
   const nuevoId = String(sembrados + 1);
   const estadoNuevo = await page.locator(`#filas tr[data-id="${nuevoId}"] td:nth-child(4)`).textContent();
   console.log('tras alta -> pedido', nuevoId, 'estado', estadoNuevo);
+  await cap(page, 'pendiente');
 
   // Confirmar: el flujo de UI cambia el estado en pantalla.
+  await cap(page, 'confirmar');
   await page.click(`#filas tr[data-id="${nuevoId}"] .confirmar`);
   await page.waitForFunction((id) => { const c = document.querySelector(`#filas tr[data-id="${id}"] td:nth-child(4)`); return c && c.textContent.trim() === 'CONFIRMADO'; }, nuevoId, { timeout: 10000 });
   const estadoFinal = await page.locator(`#filas tr[data-id="${nuevoId}"] td:nth-child(4)`).textContent();
   console.log('tras confirmar -> estado', estadoFinal);
+  await cap(page, 'confirmado');
 
   ok = sembrados === SEED['pedido'].length && (estadoNuevo || '').trim() === 'PENDIENTE' && (estadoFinal || '').trim() === 'CONFIRMADO';
 } finally {
@@ -188,7 +235,10 @@ try {
 const vids = readdirSync(EV).filter((f) => f.endsWith('.webm'));
 const stableVideo = `${EV}/flujo-alta-confirmar.webm`;
 if (vids[0]) { try { copyFileSync(`${EV}/${vids[0]}`, stableVideo); } catch {} }
-console.log('EVIDENCIA ->', 'video:', vids[0] ? stableVideo : '(no capturado)', '| trace:', `${EV}/trace.zip`);
+// WebVTT sidecar (subtitulos conmutables por idioma en el reproductor de la consola).
+const vttPath = `${EV}/flujo-alta-confirmar.${L}.vtt`;
+try { writeFileSync(vttPath, vtt()); } catch {}
+console.log('EVIDENCIA ->', 'video:', vids[0] ? stableVideo : '(no capturado)', `| subtitulos quemados (${L}) + sidecar:`, vttPath, '| trace:', `${EV}/trace.zip`);
 
 console.log(ok
   ? 'UI FLOW V3 OK: el full-stack ensamblado corrio; Playwright manejo el flujo real (alta -> pendiente -> confirmar -> confirmado) sobre la UI, y quedo grabado VIDEO + TRACE como evidencia (#61).'

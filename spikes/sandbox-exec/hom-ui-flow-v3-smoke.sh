@@ -13,14 +13,20 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 docker cp "$HERE/hom-ui-flow-v3.mjs" cak-node:/tmp/hom-ui-flow-v3.mjs
+# Los subtitulos se queman en el idioma del proyecto (CAK_EVIDENCE_LOCALE, default es);
+# ademas se emite un WebVTT sidecar para subtitulos conmutables en el reproductor.
 docker exec \
   -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+  -e CAK_EVIDENCE_LOCALE="${CAK_EVIDENCE_LOCALE:-es}" \
   cak-node node /tmp/hom-ui-flow-v3.mjs
 rc=$?
 mkdir -p "$HERE/_evidence"
 docker cp cak-node:/tmp/evidence/flujo-alta-confirmar.webm "$HERE/_evidence/" 2>/dev/null || true
 docker cp cak-node:/tmp/evidence/trace.zip "$HERE/_evidence/" 2>/dev/null || true
+for vtt in $(docker exec cak-node sh -c 'ls /tmp/evidence/flujo-alta-confirmar.*.vtt 2>/dev/null'); do
+  docker cp "cak-node:$vtt" "$HERE/_evidence/" 2>/dev/null || true
+done
 docker exec cak-node rm -rf /tmp/evidence /tmp/hom-ui-flow-v3.mjs
-echo "evidencia -> $HERE/_evidence/ (flujo-alta-confirmar.webm + trace.zip)"
+echo "evidencia -> $HERE/_evidence/ (flujo-alta-confirmar.webm + .vtt + trace.zip)"
 exit $rc
