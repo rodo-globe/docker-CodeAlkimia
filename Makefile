@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke
 
 COMPOSE := docker compose
 
@@ -38,6 +38,7 @@ help:
 	@echo "Verificación en ejecución (broker, decisión #55):"
 	@echo "  make broker-smoke     verificación auto-disparada + app corriendo + V3 (flujo y borde)"
 	@echo "  make screen-v3-smoke  pantalla JSF->React->V3 (render real, LLM) — requiere env del modelo"
+	@echo "  make hom-screen-v3-smoke  V3 de las pantallas REALES de «Pedidos» (alta+listado) — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -160,6 +161,13 @@ broker-smoke:
 # Requiere el core construido (make build).
 screen-v3-smoke:
 	@bash spikes/sandbox-exec/screen-v3-smoke.sh
+
+# V3 de las pantallas REALES de «Pedidos» (HOM-002 it.4a): las vistas Seam/JSF del
+# repo de apps de referencia migradas a React y verificadas por V3 sobre render
+# real. Gated por el modelo local (mismo env que screen-v3-smoke). Requiere el
+# core construido (make build).
+hom-screen-v3-smoke:
+	@bash spikes/sandbox-exec/hom-screen-v3-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
