@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke
 
 COMPOSE := docker compose
 
@@ -39,6 +39,7 @@ help:
 	@echo "  make broker-smoke     verificación auto-disparada + app corriendo + V3 (flujo y borde)"
 	@echo "  make screen-v3-smoke  pantalla JSF->React->V3 (render real, LLM) — requiere env del modelo"
 	@echo "  make hom-screen-v3-smoke  V3 de las pantallas REALES de «Pedidos» (alta+listado) — requiere env del modelo"
+	@echo "  make confirmar-v1-smoke  V1 de Pedido.confirmar (funcion con colaborador) — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -168,6 +169,12 @@ screen-v3-smoke:
 # core construido (make build).
 hom-screen-v3-smoke:
 	@bash spikes/sandbox-exec/hom-screen-v3-smoke.sh
+
+# V1 de una funcion REAL con colaboradores (HOM-002 it.4b): la maquina de estados
+# Pedido.confirmar() migrada, con el enum EstadoPedido compilado al lado y el
+# harness corriendo aislado en el broker. Gated por el modelo local.
+confirmar-v1-smoke:
+	@bash spikes/sandbox-exec/confirmar-v1-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
