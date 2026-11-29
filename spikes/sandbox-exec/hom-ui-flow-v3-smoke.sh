@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Smoke HOM-002 it.5b-i — EVIDENCIA (#61): captura de VIDEO + TRACE de un flujo de UI
+# real sobre el full-stack ENSAMBLADO corriendo. El backend ensamblado (dominio +
+# ports + repositorio sembrado desde el fixture canonico + servicio) sirve ademas la
+# UI (listado 6 columnas + alta + confirmar, §3.5); se despliega por el broker y
+# Playwright (horneado en cak-node) maneja el flujo (crear -> pendiente -> confirmar
+# -> confirmado) grabando video y trace. NO requiere el modelo (servicio known-good).
+#
+# Requiere: stack dev con cak-exec-broker, core construido, Chromium en cak-node.
+# La evidencia queda en cak-node:/tmp/evidence (video .webm + trace.zip); este script
+# la vuelca a spikes/sandbox-exec/_evidence/ (gitignored).
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+docker cp "$HERE/hom-ui-flow-v3.mjs" cak-node:/tmp/hom-ui-flow-v3.mjs
+docker exec \
+  -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
+  -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+  cak-node node /tmp/hom-ui-flow-v3.mjs
+rc=$?
+mkdir -p "$HERE/_evidence"
+docker cp cak-node:/tmp/evidence/flujo-alta-confirmar.webm "$HERE/_evidence/" 2>/dev/null || true
+docker cp cak-node:/tmp/evidence/trace.zip "$HERE/_evidence/" 2>/dev/null || true
+docker exec cak-node rm -rf /tmp/evidence /tmp/hom-ui-flow-v3.mjs
+echo "evidencia -> $HERE/_evidence/ (flujo-alta-confirmar.webm + trace.zip)"
+exit $rc
