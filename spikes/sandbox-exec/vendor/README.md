@@ -1,0 +1,1 @@
+react@18.3.1 and react-dom@18.3.1 UMD production builds, vendored for the screen V3 render harness (H0.3). Offline fixtures — the generated React screen is rendered against these in a headless Chromium (Playwright) to verify the migrated screen presents the source screen contract. Refetch: curl https://unpkg.com/react@18.3.1/umd/react.production.min.js

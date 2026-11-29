@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke
 
 COMPOSE := docker compose
 
@@ -37,6 +37,7 @@ help:
 	@echo ""
 	@echo "Verificación en ejecución (broker, decisión #55):"
 	@echo "  make broker-smoke     verificación auto-disparada + app corriendo + V3 (flujo y borde)"
+	@echo "  make screen-v3-smoke  pantalla JSF->React->V3 (render real, LLM) — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -151,6 +152,14 @@ broker-smoke:
 	@bash spikes/sandbox-exec/v3-flow-smoke.sh
 	@bash spikes/sandbox-exec/email-v3-smoke.sh
 	@echo "✅ Broker: verificación auto-disparada + conformidad + app corriendo + V3 (flujo y borde) OK."
+
+# V3 de una pantalla (H0.3): el LLM migra una pantalla JSF a React, se renderiza en
+# un Chromium aislado (Playwright, horneado en cak-node) y la V3 compara el DOM
+# contra el contrato de la pantalla origen. Gated por el modelo local: pasar
+# CAK_STATION_LLM_KEY, CAK_OPENAI_BASE_URL y CAK_LOCAL_CODE_MODEL por entorno.
+# Requiere el core construido (make build).
+screen-v3-smoke:
+	@bash spikes/sandbox-exec/screen-v3-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
