@@ -327,6 +327,10 @@ services:
     working_dir: /workspace
     environment:
       CAK_EXEC_BROKER_PORT: "8077"
+      # Host donde quedan publicados los puertos de las apps destino, para la URL
+      # que el broker devuelve (alcanzable por el humano Y por el motor que las
+      # maneja en V3). En dev-escritorio = IP de Mac Pro; parametrizable por .env.
+      CAK_APP_PUBLISH_HOST: ${CAK_APP_PUBLISH_HOST:-172.23.0.166}
     volumes:
       - ../codealkimia:/workspace
       - /var/run/docker.sock:/var/run/docker.sock   # ÚNICO montaje del socket — aislado al broker
