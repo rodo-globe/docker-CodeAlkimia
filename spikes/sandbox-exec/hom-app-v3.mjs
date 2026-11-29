@@ -84,6 +84,29 @@ const DOMAIN = {
     '}',
   ].join('\n'),
   'SilentNotification.java': 'public class SilentNotification implements NotificationPort { public void enviarConfirmacion(Pedido p){} }',
+  // Adaptador de notificacion real del destino (borde #44): manda el email de
+  // confirmacion por SMTP. El destinatario sale del getEmail() del cliente SEMBRADO.
+  'SmtpNotification.java': [
+    'import java.net.Socket; import java.io.*;',
+    'public class SmtpNotification implements NotificationPort {',
+    '  private final String host; private final int port; private final String CRLF = ""+(char)13+(char)10;',
+    '  public SmtpNotification(String host, int port){ this.host=host; this.port=port; }',
+    '  public void enviarConfirmacion(Pedido p){',
+    '    String to = (p.getCliente()!=null && p.getCliente().getEmail()!=null) ? p.getCliente().getEmail() : "confirmacion@pedidos.example";',
+    '    try (Socket sock = new Socket(host, port)) {',
+    '      sock.setSoTimeout(4000);',
+    '      BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream()));',
+    '      OutputStream out = sock.getOutputStream();',
+    '      in.readLine();',
+    '      w(out,in,"HELO cak"); w(out,in,"MAIL FROM:<app@cak>"); w(out,in,"RCPT TO:<"+to+">"); w(out,in,"DATA");',
+    '      out.write(("Subject: Confirmacion de pedido "+p.getId()+CRLF+"To: "+to+CRLF+CRLF+"Su pedido fue registrado."+CRLF+"."+CRLF).getBytes());',
+    '      out.flush(); in.readLine();',
+    '      w(out,in,"QUIT");',
+    '    } catch (Exception e){ System.out.println("mail error "+e); }',
+    '  }',
+    '  private void w(OutputStream out, BufferedReader in, String c) throws Exception { out.write((c+CRLF).getBytes()); out.flush(); in.readLine(); }',
+    '}',
+  ].join('\n'),
   // Superficie HTTP: cablea los 3 flujos al servicio migrado.
   'App.java': [
     'import com.sun.net.httpserver.*;',
@@ -95,7 +118,9 @@ const DOMAIN = {
     '  static final String Q = Character.toString((char)34);',
     '  static PedidoService service;',
     '  public static void main(String[] a) throws Exception {',
-    '    service = new PedidoService(new SeededRepository(), new SilentNotification());',
+    '    String smtpHost = System.getenv("SMTP_HOST");', // con SMTP_HOST -> borde real a mailpit; sin -> silencioso
+    '    NotificationPort notif = (smtpHost != null) ? new SmtpNotification(smtpHost, Integer.parseInt(System.getenv().getOrDefault("SMTP_PORT","11025"))) : new SilentNotification();',
+    '    service = new PedidoService(new SeededRepository(), notif);',
     '    HttpServer s = HttpServer.create(new InetSocketAddress(8080), 0);',
     '    s.createContext("/alta", App::alta);',
     '    s.createContext("/pedido/", App::confirmar);',
@@ -173,7 +198,7 @@ function appFiles(service) {
   return files;
 }
 const DOCKERFILE = 'FROM eclipse-temurin:21-jdk\nWORKDIR /app\nCOPY . /app\nRUN javac *.java\nEXPOSE 8080\nCMD ["java","App"]';
-function spec(service) { return { appId: 'hom-pedidos', dockerfile: DOCKERFILE, files: appFiles(service), internalPort: 8080, hostPort: 14310 }; }
+function spec(service, env) { const s = { appId: 'hom-pedidos', dockerfile: DOCKERFILE, files: appFiles(service), internalPort: 8080, hostPort: 14310 }; if (env) s.env = env; return s; }
 
 const deployer = new BrokerDeployer(process.env.CAK_EXEC_BROKER_URL);
 const records = [];
@@ -209,8 +234,39 @@ const DIVERGENTE = { name: 'PedidoService', content: [
 const bad = await svc.verify({ tenantId: 't', projectId: 'p', unitId: 'pedidos-ensamblada', app: spec(DIVERGENTE), scenario: flujo });
 console.log('CONTRAPRUEBA (confirmar no-op) ->', bad.verdict, '| step', bad.failedStep);
 
-const ok = good.verdict === 'passed' && bad.verdict === 'failed' && bad.failedStep === 2;
+// ---- Borde de email (#44) en la app ENSAMBLADA: el `alta` manda la confirmacion
+//      por SMTP (adaptador real del destino) y el flujo asierta contra Mailpit que
+//      el email cruzo. El destinatario es el email del cliente SEMBRADO (Ada = 1).
+//      Cierra el borde diferido de H0.4, ahora dentro de la app corriendo. ----
+const MAILPIT_HOST = process.env.CAK_MAILPIT_HOST ?? '172.23.0.166';
+const MAILPIT = `http://${MAILPIT_HOST}:18025/api/v1/messages`;
+const smtpEnv = { SMTP_HOST: MAILPIT_HOST, SMTP_PORT: '11025' };
+const borde = { steps: [
+  { method: 'DELETE', url: MAILPIT, expectStatus: 200 },                                                                   // 0: reset del buzon
+  { method: 'POST', path: '/alta', body: { clienteId: 1, monto: 250 }, expectStatus: 200, expectBodyIncludes: 'PENDIENTE' }, // 1: alta de Ada
+  { method: 'GET', url: MAILPIT, expectStatus: 200, expectBodyIncludes: 'ada@example.com' },                               // 2: el email cruzo a Mailpit
+] };
+const bordeGood = await svc.verify({ tenantId: 't', projectId: 'p', unitId: 'pedidos-ensamblada-borde', app: spec(serviceFile, smtpEnv), scenario: borde });
+console.log('BORDE EMAIL (manda) ->', bordeGood.verdict, '|', bordeGood.detail);
+
+// Contraprueba del borde: un alta que NO notifica -> el email nunca cruza -> falla
+// en el paso del borde (una migracion que perdio el efecto de salida).
+const NO_NOTIFY = { name: 'PedidoService', content: [
+  'import java.math.BigDecimal; import java.util.List;',
+  'public class PedidoService {',
+  '  private final PersistencePort persistence; private final NotificationPort notification;',
+  '  public PedidoService(PersistencePort p, NotificationPort n){ this.persistence=p; this.notification=n; }',
+  '  public Pedido alta(Long clienteId, BigDecimal monto){ if (monto==null||monto.signum()<=0) throw new ValidacionException("monto"); Cliente c=persistence.findCliente(clienteId); if(c==null) throw new ValidacionException("cliente"); Pedido p=new Pedido(c,monto); persistence.save(p); /* BUG: no notifica */ return p; }',
+  '  public Pedido confirmar(Long id){ Pedido p=persistence.findPedido(id); if(p==null) throw new ValidacionException("no existe"); p.confirmar(); persistence.save(p); return p; }',
+  '  public List<Pedido> listar(EstadoPedido filtro){ return persistence.listar(filtro); }',
+  '}',
+].join('\n') };
+const bordeBad = await svc.verify({ tenantId: 't', projectId: 'p', unitId: 'pedidos-ensamblada-borde', app: spec(NO_NOTIFY, smtpEnv), scenario: borde });
+console.log('BORDE EMAIL (no manda) ->', bordeBad.verdict, '| step', bordeBad.failedStep);
+
+const ok = good.verdict === 'passed' && bad.verdict === 'failed' && bad.failedStep === 2
+  && bordeGood.verdict === 'passed' && bordeBad.verdict === 'failed' && bordeBad.failedStep === 2;
 console.log(ok
-  ? 'ENSAMBLADO V3 OK: la app «Pedidos» ensamblada (servicio migrado + andamiaje del destino, sembrada desde el fixture canonico) corrio y los 3 flujos reales la atravesaron con estado hilado — y un confirmar roto se caza en el flujo.'
+  ? 'ENSAMBLADO V3 OK: la app «Pedidos» ensamblada (servicio migrado + andamiaje del destino, sembrada desde el fixture canonico) corrio; los 3 flujos reales la atravesaron con estado hilado, el borde de email cruzo a Mailpit (destinatario del cliente sembrado) — y se cazan tanto un confirmar roto como un alta que pierde el email.'
   : 'ENSAMBLADO V3 FALLO');
 process.exit(ok ? 0 : 1);
