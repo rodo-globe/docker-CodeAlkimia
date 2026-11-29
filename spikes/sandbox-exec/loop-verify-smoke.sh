@@ -16,11 +16,18 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 : "${CAK_OPENAI_BASE_URL:?set CAK_OPENAI_BASE_URL}"
 : "${CAK_LOCAL_CODE_MODEL:?set CAK_LOCAL_CODE_MODEL}"
 
-docker cp "$HERE/loop-verify.mjs" cak-node:/tmp/loop-verify.mjs
-docker exec \
-  -e CAK_STATION_LLM_KEY="$CAK_STATION_LLM_KEY" \
-  -e CAK_OPENAI_BASE_URL="$CAK_OPENAI_BASE_URL" \
-  -e CAK_LOCAL_CODE_MODEL="$CAK_LOCAL_CODE_MODEL" \
-  -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
-  cak-node node /tmp/loop-verify.mjs
-docker exec cak-node rm -f /tmp/loop-verify.mjs
+run_loop () {
+  docker cp "$HERE/$1" cak-node:/tmp/"$1"
+  docker exec \
+    -e CAK_STATION_LLM_KEY="$CAK_STATION_LLM_KEY" \
+    -e CAK_OPENAI_BASE_URL="$CAK_OPENAI_BASE_URL" \
+    -e CAK_LOCAL_CODE_MODEL="$CAK_LOCAL_CODE_MODEL" \
+    -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
+    cak-node node /tmp/"$1"
+  docker exec cak-node rm -f /tmp/"$1"
+}
+
+echo "== validación de negocio (throw/no-throw) =="
+run_loop loop-verify.mjs
+echo "== cálculo bug-for-bug (valor de retorno, trunca no redondea) =="
+run_loop loop-verify-calc.mjs
