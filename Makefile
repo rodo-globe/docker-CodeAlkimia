@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke
 
 COMPOSE := docker compose
 
@@ -42,6 +42,7 @@ help:
 	@echo "  make confirmar-v1-smoke  V1 de Pedido.confirmar (funcion con colaborador) — requiere env del modelo"
 	@echo "  make alta-v1-smoke       V1 de PedidoService.alta (DB + borde, con dobles) — requiere env del modelo"
 	@echo "  make confirmar-diff-smoke V1 DIFERENCIAL de confirmar (corre el origen Seam, oraculo empirico) — requiere env del modelo"
+	@echo "  make hom-app-v3-smoke  ENSAMBLADO: app «Pedidos» corriendo + 3 flujos reales por V3 — requiere env del modelo"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -190,6 +191,14 @@ alta-v1-smoke:
 # Seam es Java, por eso el origen es corrible. Gated por el modelo local.
 confirmar-diff-smoke:
 	@bash spikes/sandbox-exec/confirmar-diff-smoke.sh
+
+# ENSAMBLADO (HOM-002 it.5a): la app «Pedidos» destino armada (servicio orquestador
+# migrado por el LLM + dominio/andamiaje del perfil de destino + repositorio sembrado
+# desde el fixture canonico) y CORRIENDO, manejada por los 3 flujos reales (alta ->
+# confirmar -> listar, con estado hilado) via el FlowVerificationService real (V3).
+# Gated por el modelo local. Requiere el stack (make up) y el core construido.
+hom-app-v3-smoke:
+	@bash spikes/sandbox-exec/hom-app-v3-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Shells de utilidad
