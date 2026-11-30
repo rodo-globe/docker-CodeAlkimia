@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-sidecar-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke
 
 COMPOSE := docker compose
 
@@ -217,6 +217,14 @@ hom-ui-flow-v3-smoke:
 # propia accion), con video + trace como evidencia (#61). Gated por el modelo local.
 hom-spa-v3-smoke:
 	@bash spikes/sandbox-exec/hom-spa-v3-smoke.sh
+
+# OPCIONES DINAMICAS DE SELECT (HOM-002 it.5b-ii-b): migra el `alta` real a React con el
+# contrato de pantalla ampliado (prop `options` + marca `optionsFrom` del extractor),
+# lo ensambla proveyendo las opciones de cliente (clientes sembrados) y Playwright
+# comprueba placeholder + 4 clientes y la delegacion onAction('crear', {cliente}), con
+# video + captions (#63). Cierra el hallazgo de it.5b-ii. Gated por el modelo local.
+hom-alta-options-v3-smoke:
+	@bash spikes/sandbox-exec/hom-alta-options-v3-smoke.sh
 
 # DEPLOY MULTI-CONTENEDOR (HOM-002 it.5b-iii-a, decisión #62): el broker levanta la app
 # destino JUNTO a un sidecar de dependencia (imagen del allowlist CAK) en una red PROPIA
