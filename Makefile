@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke
 
 COMPOSE := docker compose
 
@@ -225,6 +225,14 @@ hom-spa-v3-smoke:
 # video + captions (#63). Cierra el hallazgo de it.5b-ii. Gated por el modelo local.
 hom-alta-options-v3-smoke:
 	@bash spikes/sandbox-exec/hom-alta-options-v3-smoke.sh
+
+# EL «PEDIDOS» DESTINO REAL (HOM-002 it.5b-iii-b): Spring Boot + Maven + JPA desplegado
+# por el broker multi-contenedor (#62) con una Postgres de verdad como sidecar en la red
+# por-deploy, sembrada desde seed.json, y driveado por V3 (listar + alta + confirmar) con
+# video + captions (#63). El deploy spec se arma con el engine (appDeploySpec). El build
+# Maven corre en el daemon del broker (puede tardar la 1ra vez). No usa el modelo local.
+hom-springboot-v3-smoke:
+	@bash spikes/sandbox-exec/hom-springboot-v3-smoke.sh
 
 # DEPLOY MULTI-CONTENEDOR (HOM-002 it.5b-iii-a, decisión #62): el broker levanta la app
 # destino JUNTO a un sidecar de dependencia (imagen del allowlist CAK) en una red PROPIA
