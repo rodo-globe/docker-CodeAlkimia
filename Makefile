@@ -308,6 +308,18 @@ docs-build:
 	@$(COMPOSE) --profile docs run --rm --user $(shell id -u):$(shell id -g) \
 		cak-docs build --strict -f mkdocs.yml
 
+# DOCUMENTACIÓN DEL SISTEMA MIGRADO (walking skeleton): el motor genera la doc MkDocs
+# del sistema que migra, anclada al comportamiento verificado (specs + plan + veredictos).
+# Enumera «Pedidos» real, genera el árbol con el generador puro, y buildea el sitio
+# generado con la imagen cak-docs. Requiere el core construido y la imagen cak-docs
+# (make docs-image). No usa el modelo.
+gen-migrated-docs:
+	@docker cp spikes/migrated-docs/gen-migrated-docs.mjs cak-node:/tmp/gen-migrated-docs.mjs
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -w /workspace cak-node node /tmp/gen-migrated-docs.mjs
+	@docker cp cak-node:/tmp/gen-migrated-docs /tmp/gen-migrated-docs
+	@docker run --rm -v /tmp/gen-migrated-docs:/docs cak-docs:local build --strict -f mkdocs.yml
+	@echo "Sitio del sistema migrado generado y buildeado OK (en /tmp/gen-migrated-docs/sitio del daemon)."
+
 # -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
