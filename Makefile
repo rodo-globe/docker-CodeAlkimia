@@ -252,6 +252,14 @@ hom-angular-v3-check:
 	@docker cp spikes/angular-render/angular-v3-check.mjs cak-node:/tmp/angular-v3-check.mjs
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace cak-node node /tmp/angular-v3-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/angular-v3-check.mjs; exit $$rc
 
+# RENDER ANGULAR V3 LIVE (HOM-001 it.4b-iii): como hom-angular-v3-check pero el LLM
+# (qwen3coder) migra la pantalla Django REAL a Angular con ANGULAR_SCREEN_PROFILE; se
+# buildea con el toolchain real y se verifica por V3 (oráculo compartido). Cierra el
+# path live del render Angular. Gated por el modelo local: pasar CAK_STATION_LLM_KEY,
+# CAK_OPENAI_BASE_URL y CAK_LOCAL_CODE_MODEL por entorno. Requiere el core construido.
+hom-angular-v3-live:
+	@bash spikes/angular-render/hom-angular-v3-live-smoke.sh
+
 # V1 DEL DESTINO NODE (HOM-001): el broker corre el harness de caracterizacion TS
 # en un node:22-bookworm aislado con type-stripping (sin toolchain image, sin red),
 # verificando que una unidad Node migrada known-good preserva el comportamiento, con
