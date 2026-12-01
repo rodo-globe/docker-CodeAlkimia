@@ -277,6 +277,14 @@ hom-ts-v1-check:
 hom-node-v3-smoke:
 	@bash spikes/node-app/hom-node-v3-smoke.sh
 
+# V1 DEL DESTINO NODE LIVE (HOM-001 it.4b-iii): como hom-ts-v1-check pero el LLM
+# (qwen3coder) migra una función Django real (clean_monto) al destino Node con
+# NODE_SERVICE_PROFILE; el harness de caracterización la corre aislada por el broker
+# y verifica V1. Cierra el path live del lado Node. Gated por el modelo local: pasar
+# CAK_STATION_LLM_KEY, CAK_OPENAI_BASE_URL y CAK_LOCAL_CODE_MODEL por entorno.
+hom-node-v1-live:
+	@bash spikes/ts-v1/hom-node-v1-live-smoke.sh
+
 # -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
