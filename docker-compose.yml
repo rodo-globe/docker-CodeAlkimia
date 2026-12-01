@@ -345,6 +345,26 @@ services:
     networks:
       - cak-network
 
+  # ---------------------------------------------------------------------------
+  # cak-docs — sitio de los manuales del producto (MkDocs Material). Solo con el
+  # profile `docs` (make docs-serve / docs-build), no en el arranque normal.
+  # Monta los manuales del repo hermano codealkimia; sirve con recarga en vivo.
+  # ---------------------------------------------------------------------------
+  cak-docs:
+    build: ./docs
+    image: cak-docs:local
+    container_name: cak-docs
+    profiles:
+      - docs
+    working_dir: /docs
+    volumes:
+      - ../codealkimia/docs/manuales:/docs
+    ports:
+      - "${CAK_DOCS_PORT:-18000}:8000"
+    command: ["serve", "-a", "0.0.0.0:8000", "-f", "mkdocs.yml"]
+    networks:
+      - cak-network
+
 # -----------------------------------------------------------------------------
 # Volúmenes nombrados — persisten entre down y up; se borran solo con
 # ./scripts/dev-down.sh --wipe

@@ -286,6 +286,29 @@ hom-node-v1-live:
 	@bash spikes/ts-v1/hom-node-v1-live-smoke.sh
 
 # -----------------------------------------------------------------------------
+# Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
+# servidos por el contenedor cak-docs (profile `docs`). Mismo enfoque que MTF.
+# -----------------------------------------------------------------------------
+.PHONY: docs-serve docs-stop docs-build docs-image
+
+docs-serve:
+	@$(COMPOSE) --profile docs up -d cak-docs
+	@echo "Manuales en http://localhost:$${CAK_DOCS_PORT:-18000} (o http://macpro:$${CAK_DOCS_PORT:-18000})"
+
+docs-stop:
+	@$(COMPOSE) --profile docs stop cak-docs
+
+# La imagen lleva el plugin que arma, por documento, la página que se manda a PDF.
+docs-image:
+	@$(COMPOSE) --profile docs build cak-docs
+
+# Genera el sitio estático en codealkimia/docs/manuales/sitio; --strict falla ante
+# enlaces rotos o archivos omitidos. Corre como el uid del host para poder escribir.
+docs-build:
+	@$(COMPOSE) --profile docs run --rm --user $(shell id -u):$(shell id -g) \
+		cak-docs build --strict -f mkdocs.yml
+
+# -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
 
