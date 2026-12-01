@@ -43,10 +43,22 @@ las 11 unidades con su veredicto por nivel (tablas→V2, funciones→V1, pantall
    el veredicto de equivalencia (en el producto, de los `equivalence_results` persistidos).
 4. **El sitio generado es MkDocs real** y compila con el mismo tooling que los manuales.
 
+## Diagrama del modelo de datos (mermaid)
+
+La página de modelo de datos incluye un **diagrama entidad-relación** (mermaid `erDiagram`)
+derivado de las columnas y sus claves: entidades, columnas, PK y —para specs que exponen la
+FK como atributo— las relaciones. **Hallazgo**: el extractor **Django** expone atributos
+estructurados (`fieldType`, `foreignKey`, `isId`) → el diagrama sale rico (tipos + FK); el
+extractor **JPA/Seam** los expone más pobres (sólo `isId`/`nullable`; el tipo y la FK quedan
+en la descripción) → el diagrama muestra entidades+columnas+PK pero tipos genéricos y sin la
+relación FK. Normalizar los atributos de FK/tipo en los extractores (o inferirlos) es el
+follow-up que empareja la riqueza entre paradigmas.
+
 ## Qué NO cubre (iteraciones siguientes)
 
 - Leer las specs/veredictos **persistidos** de un proyecto (acá se enumera en vivo y los
   veredictos se dan como DATO de HOM-002); el wiring a `migration_units`/`equivalence_results`.
-- Diagramas (mermaid) del grafo de unidades y del modelo de datos.
+- Un diagrama del grafo de unidades/comunidades.
 - Una página por unidad (acá se agrupa por eje) y el detalle de cada columna/firma.
 - Capturas de las pantallas migradas en la doc.
+- Emparejar la riqueza del diagrama ER entre paradigmas (FK/tipo como atributo también en JPA).
