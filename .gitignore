@@ -9,3 +9,4 @@ openbao/tls/
 # Cache de dependencias del contenedor de build (owned por el usuario del host)
 node-cache/
 spikes/sandbox-exec/_evidence/
+spikes/node-app/_evidence/

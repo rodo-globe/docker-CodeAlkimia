@@ -260,6 +260,15 @@ hom-ts-v1-check:
 	@docker cp spikes/ts-v1/ts-v1-check.mjs cak-node:/tmp/ts-v1-check.mjs
 	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/ts-v1-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/ts-v1-check.mjs; exit $$rc
 
+# EL «PEDIDOS» DESTINO NODE REAL (HOM-001 it.5): Node/TypeScript + node-postgres,
+# empaquetado en la imagen node:22-bookworm del perfil (multi-stage), desplegado por el
+# broker MULTI-CONTENEDOR (#62) contra una Postgres de verdad como SIDECAR en la red
+# por-deploy, sembrada desde seed.json con los NOMBRES FÍSICOS Django. Los 3 flujos por
+# V3 (video + captions #63) + V2 (reconciliación cross-naming de las dos tablas físicas
+# contra el seed, con contraprueba). El deploy spec lo arma el engine. NO usa el modelo.
+hom-node-v3-smoke:
+	@bash spikes/node-app/hom-node-v3-smoke.sh
+
 # -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
