@@ -8,9 +8,14 @@ test en memoria `equivalence-v2.spec.ts` dejaba para "Bloque E (HOM), donde esta
 bases realmente corren".
 
 El núcleo puro (US-026: `DataConverter` + `DataReconciler` + `Normalizer`) se
-reutiliza **sin cambios**. Lo nuevo son sólo los bordes de E/S:
+reutiliza **sin cambios**. Lo nuevo son sólo los bordes de E/S, que entran como
+**extensiones por SPI** (decisión #68): un `DbmsAdapter` por motor registrado en el
+`DbmsAdapterRegistry`; el motor resuelve el adapter por id y **nunca nombra un DBMS
+concreto**. Agregar un DBMS (SQL Server para homologación #3, Oracle, …) = un adapter
++ una línea `register(...)`, sin tocar el motor. Un adapter keyed por motor sirve
+**ambos roles** (PostgreSQL es origen de HOM-001 y destino de todas las migraciones):
 
-- `MysqlSourceReader` / `PostgresSourceReader` — leen un DBMS vivo a un `Dataset`,
+- `MysqlSourceReader` / `PostgresSourceReader` (tras `MysqlAdapter`/`PostgresAdapter`) — leen un DBMS vivo a un `Dataset`,
   canonicalizando el escalar en el borde (p. ej. `pg` devuelve `bigint`/`numeric`
   como string; `mysql2` devuelve `BIGINT` como número y `DECIMAL` como string) para
   que una lectura MySQL y una PostgreSQL de datos equivalentes comparen byte a byte.
