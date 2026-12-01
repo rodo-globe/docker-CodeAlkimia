@@ -285,6 +285,16 @@ hom-node-v3-smoke:
 hom-node-v1-live:
 	@bash spikes/ts-v1/hom-node-v1-live-smoke.sh
 
+# ENSAMBLADO NODE FULL-LIVE (HOM-001): el «Pedidos» destino Node corriendo con el
+# PedidoService GENERADO POR EL LLM (contra ports, ensamblado con el andamiaje del
+# destino), desplegado por el broker contra Postgres sembrada, verificado por V2 + V3
+# + borde email. El modelo genera la unidad de negocio y COMPONE en una app que corre.
+# Gated por el modelo local: pasar CAK_STATION_LLM_KEY, CAK_OPENAI_BASE_URL,
+# CAK_LOCAL_CODE_MODEL por entorno. Diagnóstico de compilación: CAK_BUILD_LOCAL=1.
+hom-node-fulllive:
+	@docker cp spikes/node-app/hom-node-fulllive.mjs cak-node:/tmp/hom-node-fulllive.mjs
+	@docker exec -e CAK_STATION_LLM_KEY="$$CAK_STATION_LLM_KEY" -e CAK_OPENAI_BASE_URL="$$CAK_OPENAI_BASE_URL" -e CAK_LOCAL_CODE_MODEL="$$CAK_LOCAL_CODE_MODEL" -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace/console cak-node node /tmp/hom-node-fulllive.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-node-fulllive.mjs; exit $$rc
+
 # -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
 # servidos por el contenedor cak-docs (profile `docs`). Mismo enfoque que MTF.
