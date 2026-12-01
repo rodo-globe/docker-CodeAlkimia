@@ -22,6 +22,11 @@
 # =============================================================================
 FROM squidfunk/mkdocs-material:9.6
 
+# Multilingüe: mkdocs-static-i18n sirve el contenido por locale (es/en/fr/pt/zh/ja) con
+# un selector de idioma, igual que la consola. El contenido traducido vive en archivos
+# `<pagina>.<locale>.md`; el español (default) queda en el nombre base.
+RUN pip install --no-cache-dir mkdocs-static-i18n==1.3.0
+
 RUN pip install --no-cache-dir mkdocs-print-site-plugin==2.9 \
  && P="$(python -c 'import inspect, os, mkdocs_print_site_plugin as m; print(os.path.dirname(inspect.getfile(m)))')" \
  && grep -q '^class PrintSitePlugin(BasePlugin):' "$P/plugin.py" \
