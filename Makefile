@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver
 
 COMPOSE := docker compose
 
@@ -48,6 +48,8 @@ help:
 	@echo "  make hom-sidecar-smoke DEPLOY MULTI-CONTENEDOR (#62): el broker levanta app + sidecar (allowlisted) en red por-deploy; app lo alcanza por alias"
 	@echo "  make hom-data-migration MIGRACIÓN DE DATOS REAL (HOM-002): MySQL del Seam → PostgreSQL + V2 en vivo sobre ambas bases (no usa el seed)"
 	@echo "  make hom-angular-spa   SPA ANGULAR ENSAMBLADA (HOM-001): listado+alta en una app ruteada + backend §3.4, driveada por los 3 flujos canónicos con V3"
+	@echo "  make hom-chain         ENCADENADO full-stack SOBRE DATOS MIGRADOS (HOM): migración real → backend destino que lee los datos migrados → SPA ensamblada + V2/V3"
+	@echo "  make hom-sqlserver     MIGRACIÓN SQL Server → PostgreSQL (HOM-003, lado datos): prueba de la decisión #68 (un DBMS nuevo = un adapter + register), SQL Server efímero sembrado §3.4 + V2"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -313,6 +315,25 @@ hom-data-migration:
 # No usa el modelo. Requiere el stack dev (make up), el core construido y Chromium.
 hom-angular-spa:
 	@bash spikes/angular-spa/hom-angular-spa-smoke.sh
+
+# ENCADENADO full-stack SOBRE DATOS MIGRADOS (HOM): une las tres capas en un flujo —
+# migración real (Seam MySQL vivo → PostgreSQL destino) → el backend destino LEE esos
+# datos migrados (node-postgres, no el seed) → la SPA Angular ensamblada corre sobre
+# él → V2 (datos, dos lecturas vivas) + V3 (los 3 flujos canónicos). No usa el modelo.
+# Requiere el stack dev (make up), el core construido y Chromium. Evidencia:
+# spikes/chain-fulllive/EVIDENCE.md.
+hom-chain:
+	@bash spikes/chain-fulllive/run.sh
+
+# MIGRACIÓN DE DATOS SQL Server → PostgreSQL (homologación #3, lado datos): la prueba
+# concreta de la decisión #68 — un DBMS nuevo = un adapter + una línea register, sin
+# tocar el motor. Levanta un SQL Server efímero (Developer Edition) sembrado §3.4,
+# migra sus datos a un PostgreSQL destino por el `SqlServerAdapter` del registry, y
+# verifica V2 leyendo las dos bases vivas. Deja el host limpio. No usa el modelo.
+# Baja la imagen de SQL Server (~1.5 GB) la primera vez. Evidencia:
+# spikes/sqlserver-migration/EVIDENCE.md.
+hom-sqlserver:
+	@bash spikes/sqlserver-migration/run.sh
 
 # -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
