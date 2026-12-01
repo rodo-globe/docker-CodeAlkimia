@@ -243,6 +243,15 @@ hom-sidecar-smoke:
 	@docker cp spikes/sandbox-exec/hom-sidecar-smoke.mjs cak-node:/tmp/hom-sidecar-smoke.mjs
 	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/hom-sidecar-smoke.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-sidecar-smoke.mjs; exit $$rc
 
+# RENDER ANGULAR V3 (HOM-001 it.4b-ii, opción A): buildea un componente «listado»
+# known-good con el MISMO toolchain que la consola (@angular/build:application,
+# esbuild+AOT) y lo renderiza en Chromium, verificando V3 con el probe + oráculo
+# COMPARTIDOS (los mismos que React). Build fiel a prod. No usa el modelo local.
+# Requiere el core y la consola construidos (make build) y Chromium horneado.
+hom-angular-v3-check:
+	@docker cp spikes/angular-render/angular-v3-check.mjs cak-node:/tmp/angular-v3-check.mjs
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace cak-node node /tmp/angular-v3-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/angular-v3-check.mjs; exit $$rc
+
 # -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
