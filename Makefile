@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa
 
 COMPOSE := docker compose
 
@@ -47,6 +47,7 @@ help:
 	@echo "  make hom-spa-v3-smoke  SPA React MIGRADA: el «listado» migrado a React, ensamblado y driveado (Filtrar) + evidencia — requiere env del modelo"
 	@echo "  make hom-sidecar-smoke DEPLOY MULTI-CONTENEDOR (#62): el broker levanta app + sidecar (allowlisted) en red por-deploy; app lo alcanza por alias"
 	@echo "  make hom-data-migration MIGRACIÓN DE DATOS REAL (HOM-002): MySQL del Seam → PostgreSQL + V2 en vivo sobre ambas bases (no usa el seed)"
+	@echo "  make hom-angular-spa   SPA ANGULAR ENSAMBLADA (HOM-001): listado+alta en una app ruteada + backend §3.4, driveada por los 3 flujos canónicos con V3"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -303,6 +304,15 @@ hom-node-fulllive:
 # core instalado (make install). Evidencia: spikes/data-migration/EVIDENCE.md.
 hom-data-migration:
 	@bash spikes/data-migration/run.sh
+
+# SPA ANGULAR ENSAMBLADA (HOM-001, "SPA ensamblada full-live", análogo frontend del
+# full-live Node): dos pantallas migradas (listado + alta) compuestas en UNA app
+# Angular ruteada (zoneless, build fiel a prod) + backend §3.4, manejada por los tres
+# flujos canónicos (listado+filtro, alta+validación+creación, borde email) con V3.
+# El scaffold determinista ensambla; las pantallas honran el contrato de ensamblado.
+# No usa el modelo. Requiere el stack dev (make up), el core construido y Chromium.
+hom-angular-spa:
+	@bash spikes/angular-spa/hom-angular-spa-smoke.sh
 
 # -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
