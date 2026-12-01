@@ -252,6 +252,14 @@ hom-angular-v3-check:
 	@docker cp spikes/angular-render/angular-v3-check.mjs cak-node:/tmp/angular-v3-check.mjs
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace cak-node node /tmp/angular-v3-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/angular-v3-check.mjs; exit $$rc
 
+# V1 DEL DESTINO NODE (HOM-001): el broker corre el harness de caracterizacion TS
+# en un node:22-bookworm aislado con type-stripping (sin toolchain image, sin red),
+# verificando que una unidad Node migrada known-good preserva el comportamiento, con
+# contraprueba. Analogo Node del lazo javac de H0.2. No usa el modelo local.
+hom-ts-v1-check:
+	@docker cp spikes/ts-v1/ts-v1-check.mjs cak-node:/tmp/ts-v1-check.mjs
+	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/ts-v1-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/ts-v1-check.mjs; exit $$rc
+
 # -----------------------------------------------------------------------------
 # Shells de utilidad
 # -----------------------------------------------------------------------------
