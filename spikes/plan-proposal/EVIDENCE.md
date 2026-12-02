@@ -1,26 +1,25 @@
-# Evidence — US-039 it.4: el modelo real (qwen38) propone el «plano» del proyecto
+# Evidence — US-039 it.4: el modelo real (qwen38) propone el «plano» por el CAMINO DE PRODUCCIÓN
 
-Cierra la etapa de **propuesta** del pipeline del plano de punta a punta con el
-**modelo real**: arma el mensaje con un **digest de ingesta** (la «Pedidos»
-canónica — modelo de datos **completo** + integración email + comunidades) + un
-perfil de destino + las **restricciones/drivers del arquitecto** (US-038), llama a
-**qwen38** por el provider OpenAI-compatible, **valida** la forma `{prose, rules,
-tensions}` con el contrato de la tarea, y **persiste** la propuesta por
-`proposeFromModel` (reglas del arquitecto con autoridad + reglas del modelo).
+Cierra la etapa de **propuesta** del pipeline del plano de punta a punta, **por el
+camino real del producto** (no un atajo): bootea el app (DI real) y corre
+`ProposePlanService` contra un **proyecto REAL analizado**. Eso ejercita todo:
+
+- **digest desde el DB real** (`IngestDigestService`): inventario de unidades,
+  integraciones, **modelo de datos en forma completa** y comunidades, leídos del
+  análisis guardado — no un fixture;
+- el **runner agéntico** (`AgenticTaskRunner`) con su **lazo de reintento** y la
+  telemetría a `llm_calls`;
+- el **ModelRouter** (taskType `architecture-plan` → provider `openai`/qwen38 por
+  `CAK_LLM_ROUTING`) y la **key BYOK desde OpenBao** (en dev, el `SecretsClient` en
+  memoria, sembrado en el spike);
+- la persistencia/versionado por `proposeFromModel`.
 
 ## La prueba clave: el modelo levanta la TENSIÓN, no la viola
 
-Se le dio a propósito una restricción del arquitecto que **choca con la ingesta**:
-«sin claves foráneas en la base destino». El modelo de datos del digest tiene una
-FK (`pedido.cliente_id → cliente.id`). El modelo **detectó el conflicto y devolvió
-una tensión** en vez de violar la restricción o descartarla — exactamente la
-conducta que exige el diseño (§3.6):
-
-```
-tensión: No foreign keys in the destination base and relationships resolved in
-         service layer -> The source digest defines pedido.cliente_id as a foreign
-         key to cliente.id, so [hay tensión] …
-```
+Se le pone al proyecto una restricción del arquitecto que **choca con la ingesta**:
+«sin claves foráneas en la base destino». El modelo de datos del proyecto tiene FKs.
+El modelo **detectó el conflicto y devolvió una tensión** en vez de violar la
+restricción (§3.6).
 
 ## Correr
 
@@ -29,43 +28,33 @@ CAK_STATION_LLM_KEY=... make hom-plan-proposal
 ```
 
 La key de qwen38 vive en station-ai (`/home/dev/models/qwen38.env`, `API_KEY`) y se
-pasa por env a la invocación, nunca a disco. `cak-node` alcanza el server por IP
-(`172.23.0.214:8092`). Requiere el core construido (`make build`). qwen38 es un
-modelo *thinking*: el spike lo pone en modo respuesta directa (`/no_think`) para que
-emita el JSON (el razonamiento de arquitectura igual se refleja en `prose`/`rules`).
+pasa por env, nunca a disco. `cak-node` alcanza el server por IP (`172.23.0.214:8092`).
+Requiere el core construido (`make build`). El spike usa el proyecto demo `…102`
+(ya analizado), le pone una restricción temporal (→ tensión) y la restaura al final.
 
 ## Resultado (2026-12-01)
 
 ```
-== proponiendo el plano con unsloth/Qwen3.8-27B-GGUF:Q6_K ==
-raw len: 4889 | cleaned len: 4889
-propuesta válida -> prose 863 chars | rules 13 | tensions 1
-  tensión: No foreign keys in the destination base and relationships resolved in service layer -> …
-persistido: v1 proposed | architect 3 | model 13 | ledger plan.proposed
-IT.4 LIVE OK: qwen38 propuso el plano, válido y persistido (architect con autoridad + model proposed).
+==> Proyecto real analizado: …102 (restricción temporal con FK → tensión esperada)
+== booteando el app (DI real) ==
+== proponiendo el plano por el runner (ProposePlanService) ==
+plano v1 proposed | prose 1618 chars | architect 1 | model 19 | tensions 1 | ingestHash dca39da3…
+  tensión: No usar claves foráneas… -> Spring Boot + JPA profiles typically model relations with JPA associations…
+IT.4 LIVE (camino de producción) OK: digest del DB real → runner → qwen38 → plano válido y persistido.
 ```
-
-La `prose` describió una arquitectura Spring por capas (web→service→repository,
-DTOs en el borde, sin asociaciones JPA ni FKs, relación resuelta en el servicio,
-listado de solo lectura con proyección para baja latencia) — respetando las
-restricciones del arquitecto y ponderando el driver de latencia.
 
 ## Qué queda probado
 
-1. **La etapa de propuesta corre con el modelo real**: digest → mensaje → qwen38 →
-   validación de forma → persistencia, todo end-to-end.
-2. **La autoridad se respeta**: las restricciones/drivers del arquitecto entran con
-   `provenance:'architect'`/`status:'approved'`; las del modelo, `proposed`.
+1. **La etapa de propuesta corre por el camino de producción con el modelo real**:
+   digest desde el DB real → runner (reintento) → qwen38 → validación → persistencia.
+2. **La autoridad se respeta** (reglas del arquitecto `approved`, del modelo `proposed`).
 3. **Las tensiones funcionan**: una restricción inviable contra la ingesta se
-   **levanta** como tensión, no se viola ni se descarta.
-4. **El contrato tipado aguanta un LLM real**: el `CheckSpec` completo (incl. capas)
-   y el prompt con las formas exactas producen reglas válidas.
+   **levanta**, no se viola ni se descarta.
+4. **La capa LLM tolera inferencia local lenta**: `headersTimeout` generoso +
+   reintento transitorio en el provider; `validate` quita `<think>` de modelos thinking.
 
-## Qué NO cubre (siguiente)
+## Qué NO cubre (otras US)
 
-- **El digest desde el DB real** (leer grafo/specs/modelo de datos de un proyecto
-  analizado): acá el digest es un fixture de «Pedidos». El armado desde la ingesta
-  persistida es un paso de I/O sobre análisis ya probado.
-- **El lazo de reintento** (`AgenticTaskRunner`) ante una respuesta malformada: el
-  spike hace una sola llamada; el runner realimentaría el error de `validate`.
-- **La consola de aprobación** del plano (US-044, Fase 2).
+- **Conformance-al-plano + wiring a la generación** → US-040.
+- **Consola de aprobación** → US-044 (Fase 2).
+- Overrides por cluster + re-validación por cambio estructural → iteraciones posteriores.
