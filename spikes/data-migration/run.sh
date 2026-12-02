@@ -60,7 +60,7 @@ docker exec -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -e CAK_TEST_PG_SOURCE_URL="$PG_SOURCE_URL" \
   -e CAK_TEST_OWNER_PG_URL="$PG_URL" \
   -w /workspace/core cak-node \
-  sh -c 'CI=1 ./node_modules/.bin/vitest run test/data-migration-live.spec.ts'
+  sh -c 'CI=1 ./node_modules/.bin/vitest run test/data-migration-live.spec.ts test/data-migration-run-live.spec.ts'
 
 echo
 echo "OK — migración de datos (cross-DBMS MySQL→PG y same-engine Django PG→PG con rename de tablas) + V2 en vivo verificadas sobre bases reales."
