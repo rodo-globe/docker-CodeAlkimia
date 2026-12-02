@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal \
         build install arch test typecheck shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal
+        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
 
 COMPOSE := docker compose
 
@@ -51,6 +51,7 @@ help:
 	@echo "  make hom-chain         ENCADENADO full-stack SOBRE DATOS MIGRADOS (HOM): migración real → backend destino que lee los datos migrados → SPA ensamblada + V2/V3"
 	@echo "  make hom-sqlserver     MIGRACIÓN SQL Server → PostgreSQL (HOM-003, lado datos): prueba de la decisión #68 (un DBMS nuevo = un adapter + register), SQL Server efímero sembrado §3.4 + V2"
 	@echo "  make hom-plan-proposal PROPUESTA DEL PLANO con qwen38 (US-039 it.4): el modelo propone la arquitectura destino (prose+rules+tensions), valida y persiste; prueba que levanta la tensión. Requiere CAK_STATION_LLM_KEY"
+	@echo "  make hom-plan-conformance CONFORMANCE-AL-PLANO e2e (US-040 it.4): un plano aprobado guía la generación (qwen3coder) y el conformance verifica; contraprueba violatoria bloquea. Requiere CAK_STATION_LLM_KEY"
 	@echo ""
 	@echo "Shells de utilidad:"
 	@echo "  make shell-node       Shell en el container cak-node"
@@ -343,6 +344,13 @@ hom-sqlserver:
 # Requiere CAK_STATION_LLM_KEY (qwen38). Evidencia: spikes/plan-proposal/EVIDENCE.md.
 hom-plan-proposal:
 	@bash spikes/plan-proposal/run.sh
+
+# CONFORMANCE-AL-PLANO e2e (US-040 it.4): un plano aprobado guía la generación de una
+# unidad (qwen3coder) y el conformance-al-plano verifica el código generado; la
+# contraprueba (artefacto con @Entity) bloquea la unidad + levanta la excepción.
+# Requiere CAK_STATION_LLM_KEY (qwen3coder). Evidencia: spikes/plan-conformance/EVIDENCE.md.
+hom-plan-conformance:
+	@bash spikes/plan-conformance/run.sh
 
 # -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
