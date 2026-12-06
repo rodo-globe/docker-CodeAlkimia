@@ -298,9 +298,14 @@ services:
       # Tests de integración: URL del owner al Postgres del compose. Los IT crean
       # una base efímera por corrida; sin esta variable se saltean limpio.
       CAK_TEST_OWNER_PG_URL: postgresql://cak_user:password@postgres:5432/codealkimia
+      # OpenBao: los procesos Node confían en la CA de la bóveda (igual que en producción, donde
+      # el operador monta la suya). Los tests contra la bóveda real usan esta dirección.
+      NODE_EXTRA_CA_CERTS: /etc/cak/openbao-ca.crt
+      CAK_TEST_OPENBAO_ADDR: https://openbao:8200
     volumes:
       - ../codealkimia:/workspace
       - ./node-cache:/cache
+      - ./openbao/tls/openbao.crt:/etc/cak/openbao-ca.crt:ro
     command: ["tail", "-f", "/dev/null"]
     restart: unless-stopped
     networks:

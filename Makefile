@@ -6,7 +6,7 @@
 # pasan por containers.
 # =============================================================================
 
-.PHONY: help up down down-wipe ps logs unseal \
+.PHONY: help up down down-wipe ps logs unseal stop-core \
         build install arch test typecheck check shell-node \
         run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
 
@@ -15,7 +15,9 @@ COMPOSE := docker compose
 # Los builds corren como el uid/gid del host para que node_modules y artefactos
 # queden owned por el usuario, no por root. HOME=/tmp evita depender del home
 # de root; pnpm se invoca vía corepack (cache en ./node-cache, bind del host).
-NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp cak-node
+# Con las credenciales AppRole presentes, los tests contra la bóveda real se ejecutan.
+VAULT_ENV := $(if $(wildcard openbao/.secrets/cak-core.env),--env-file openbao/.secrets/cak-core.env,)
+NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp $(VAULT_ENV) cak-node
 
 help:
 	@echo "Makefile docker-CodeAlkimia — comandos disponibles:"
@@ -114,11 +116,11 @@ check:
 # -----------------------------------------------------------------------------
 
 # Arranca el core: migraciones como owner, app como cak_app (RLS aplica)
-# Las anclas del libro se firman con una clave ed25519 de DESARROLLO (descartable), fija para
-# que sigan verificando entre reinicios; en producción firma OpenBao (transit). La frecuencia
-# de las anclas se ajusta al arrancar, por ejemplo:
+# El core se conecta a OpenBao igual que en producción: secreto de sesión y keys de LLM en kv-v2,
+# firma de las anclas del libro por transit. Las credenciales AppRole las deja el bootstrap de
+# OpenBao en openbao/.secrets/cak-core.env (gitignored). La frecuencia de las anclas se ajusta al
+# arrancar, por ejemplo:
 #   make run-core CAK_LEDGER_ANCHOR_MAX_ENTRIES=3 CAK_LEDGER_ANCHOR_SWEEP_SECONDS=5
-CAK_ANCHOR_DEV_KEY ?= MC4CAQAwBQYDK2VwBCIEIGQRKGgYsglRxsIuUVYtk4BqfJuXtE/L94+PTAvkOKMt
 export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCHOR_SWEEP_SECONDS
 run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
@@ -127,10 +129,14 @@ run-core:
 		-e CAK_S3_ENDPOINT=http://seaweedfs:8333 \
 		-e CAK_S3_ACCESS_KEY=cak-dev-key -e CAK_S3_SECRET_KEY=cak-dev-secret \
 		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
-		-e CAK_ANCHOR_DEV_KEY=$(CAK_ANCHOR_DEV_KEY) \
+		--env-file openbao/.secrets/cak-core.env -e CAK_OPENBAO_ADDR=https://openbao:8200 \
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
+
+# Detiene el core
+stop-core:
+	@docker exec cak-node pkill -f dist/main && echo "cak-core detenido." || echo "cak-core no estaba corriendo."
 
 # Sirve la consola en http://<host>:14200 (ng serve interno :4200, publicado como
 # CAK_CONSOLE_PORT; proxy /api → core :3001)
