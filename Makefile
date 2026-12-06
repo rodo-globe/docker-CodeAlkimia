@@ -115,6 +115,11 @@ check:
 # Runtime de desarrollo (dentro de cak-node)
 # -----------------------------------------------------------------------------
 
+# Correo saliente del core (invitaciones). Por defecto el Mailpit del stack, cuya bandeja se ve en
+# http://<host>:$(CAK_MAILPIT_UI_PORT). Con CAK_SMTP_URL= (vacío) el core queda sin correo y la
+# API devuelve el enlace de cada invitación al administrador.
+CAK_SMTP_URL ?= smtp://mailpit:1025
+
 # Arranca el core: migraciones como owner, app como cak_app (RLS aplica)
 # El core se conecta a OpenBao igual que en producción: secreto de sesión y keys de LLM en kv-v2,
 # firma de las anclas del libro por transit. Las credenciales AppRole las deja el bootstrap de
@@ -131,6 +136,7 @@ run-core:
 		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
 		--env-file openbao/.secrets/cak-core.env -e CAK_OPENBAO_ADDR=https://openbao:8200 \
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
+		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
 
