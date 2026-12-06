@@ -8,7 +8,7 @@
 
 .PHONY: help up down down-wipe ps logs unseal stop-core \
         build install arch test typecheck check shell-node \
-        run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
+        run-core serve-console stop-dev seed screenshots compare broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
 
 COMPOSE := docker compose
 
@@ -209,6 +209,14 @@ screenshots:
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
 		cak-node sh -c 'cd console && node e2e/screenshots.mjs'
 	@echo "Screenshots en console/e2e/_shots/."
+
+# Comparación lado a lado de la consola con el diseño acordado
+# (docs/ui-final/claude): una imagen por vista y tema en console/e2e/_compare/,
+# con su índice. Requiere la app corriendo con el seed. CASES=<texto> limita los
+# casos a los que contienen ese texto.
+compare:
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+		cak-node sh -c 'cd console && node e2e/compare.mjs $(CASES)'
 
 # Smokes reproducibles del broker de ejecución (decisión #55): el motor dispara
 # la verificación (sandbox aislado), levanta la app destino (accesible) y verifica
