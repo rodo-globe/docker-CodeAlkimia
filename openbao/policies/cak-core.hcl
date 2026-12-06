@@ -9,6 +9,11 @@ path "transit/sign/cak-ledger-anchor" {
 path "transit/verify/cak-ledger-anchor" {
   capabilities = ["update"]
 }
+# Clave pública de las anclas: acompaña cada tramo exportado del libro para
+# verificarlo fuera de la plataforma. La lectura no expone la clave privada.
+path "transit/keys/cak-ledger-anchor" {
+  capabilities = ["read"]
+}
 
 # --- Envelope encryption (si se cifra en reposo a nivel de campo/blob) ---
 path "transit/datakey/plaintext/cak-master-key" {
