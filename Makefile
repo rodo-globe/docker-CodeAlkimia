@@ -131,6 +131,10 @@ LICENSE_DEV_ENV = $(if $(wildcard $(LICENSE_DEV_KEY_FILE)),--env-file $(LICENSE_
 # arrancar, por ejemplo:
 #   make run-core CAK_LEDGER_ANCHOR_MAX_ENTRIES=3 CAK_LEDGER_ANCHOR_SWEEP_SECONDS=5
 export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCHOR_SWEEP_SECONDS
+# Roles del proceso (decisión #93): CAK_ROLE es una lista separada por comas de
+# web, orchestrator y worker; sin definir, el proceso cumple los tres. Ajustes de
+# los trabajos del motor: CAK_JOB_WORKERS (2), CAK_JOB_HEARTBEAT_SECONDS (10),
+# CAK_JOB_STALLED_SECONDS (60) y CAK_JOB_SUPERVISOR_SECONDS (15).
 run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -141,6 +145,7 @@ run-core:
 		--env-file openbao/.secrets/cak-core.env -e CAK_OPENBAO_ADDR=https://openbao:8200 \
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
+		-e CAK_ROLE -e CAK_JOB_WORKERS -e CAK_JOB_HEARTBEAT_SECONDS -e CAK_JOB_STALLED_SECONDS -e CAK_JOB_SUPERVISOR_SECONDS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
