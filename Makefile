@@ -114,6 +114,12 @@ check:
 # -----------------------------------------------------------------------------
 
 # Arranca el core: migraciones como owner, app como cak_app (RLS aplica)
+# Las anclas del libro se firman con una clave ed25519 de DESARROLLO (descartable), fija para
+# que sigan verificando entre reinicios; en producción firma OpenBao (transit). La frecuencia
+# de las anclas se ajusta al arrancar, por ejemplo:
+#   make run-core CAK_LEDGER_ANCHOR_MAX_ENTRIES=3 CAK_LEDGER_ANCHOR_SWEEP_SECONDS=5
+CAK_ANCHOR_DEV_KEY ?= MC4CAQAwBQYDK2VwBCIEIGQRKGgYsglRxsIuUVYtk4BqfJuXtE/L94+PTAvkOKMt
+export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCHOR_SWEEP_SECONDS
 run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -121,6 +127,8 @@ run-core:
 		-e CAK_S3_ENDPOINT=http://seaweedfs:8333 \
 		-e CAK_S3_ACCESS_KEY=cak-dev-key -e CAK_S3_SECRET_KEY=cak-dev-secret \
 		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
+		-e CAK_ANCHOR_DEV_KEY=$(CAK_ANCHOR_DEV_KEY) \
+		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
 
