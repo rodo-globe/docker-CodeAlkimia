@@ -120,6 +120,10 @@ check:
 # API devuelve el enlace de cada invitación al administrador.
 CAK_SMTP_URL ?= smtp://mailpit:1025
 
+# Clave de desarrollo para licencias: el core la recibe si el archivo existe.
+LICENSE_DEV_KEY_FILE := openbao/.secrets/license-dev.env
+LICENSE_DEV_ENV = $(if $(wildcard $(LICENSE_DEV_KEY_FILE)),--env-file $(LICENSE_DEV_KEY_FILE),)
+
 # Arranca el core: migraciones como owner, app como cak_app (RLS aplica)
 # El core se conecta a OpenBao igual que en producción: secreto de sesión y keys de LLM en kv-v2,
 # firma de las anclas del libro por transit. Las credenciales AppRole las deja el bootstrap de
@@ -137,8 +141,27 @@ run-core:
 		--env-file openbao/.secrets/cak-core.env -e CAK_OPENBAO_ADDR=https://openbao:8200 \
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
+		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
+
+# Clave de desarrollo para firmar licencias (ed25519). Se genera una vez y queda
+# fuera de git; el core la usa para verificar y `issue-license` para firmar.
+license-dev-key:
+	@test -f $(LICENSE_DEV_KEY_FILE) || { \
+		mkdir -p $(dir $(LICENSE_DEV_KEY_FILE)); \
+		docker exec cak-node node -e "const {generateKeyPairSync}=require('node:crypto'); \
+			const k=generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}); \
+			console.log('CAK_LICENSE_DEV_KEY='+k.toString('base64'))" > $(LICENSE_DEV_KEY_FILE); \
+		chmod 600 $(LICENSE_DEV_KEY_FILE); \
+		echo "Clave de licencias de desarrollo generada en $(LICENSE_DEV_KEY_FILE). Reiniciar el core para que la tome."; }
+
+# Emite una licencia firmada con la clave de desarrollo y la imprime en JSON.
+# Uso: make issue-license QUOTA=7000 [TENANT=…] [FROM=…] [UNTIL=…] [MODALITY=on_premise|cloud] [CONTACT=…]
+issue-license: license-dev-key
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp --env-file $(LICENSE_DEV_KEY_FILE) \
+		-e QUOTA=$(QUOTA) -e TENANT=$(TENANT) -e FROM=$(FROM) -e UNTIL=$(UNTIL) -e MODALITY=$(MODALITY) -e CONTACT=$(CONTACT) \
+		cak-node sh -c 'cd core && node scripts/issue-license.ts'
 
 # Detiene el core
 stop-core:
