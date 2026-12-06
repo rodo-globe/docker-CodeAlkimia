@@ -135,6 +135,9 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # web, orchestrator y worker; sin definir, el proceso cumple los tres. Ajustes de
 # los trabajos del motor: CAK_JOB_WORKERS (2), CAK_JOB_HEARTBEAT_SECONDS (10),
 # CAK_JOB_STALLED_SECONDS (60) y CAK_JOB_SUPERVISOR_SECONDS (15).
+# Tareas programadas y avisos (decisión #94), en el rol orchestrator:
+# CAK_SCHEDULE_TICK_SECONDS (20), CAK_NOTIFICATION_SWEEP_SECONDS (20) y
+# CAK_QUOTA_ALERT_SWEEP_SECONDS (300); 0 desactiva cada pasada.
 run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -146,6 +149,7 @@ run-core:
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
 		-e CAK_ROLE -e CAK_JOB_WORKERS -e CAK_JOB_HEARTBEAT_SECONDS -e CAK_JOB_STALLED_SECONDS -e CAK_JOB_SUPERVISOR_SECONDS \
+		-e CAK_SCHEDULE_TICK_SECONDS -e CAK_NOTIFICATION_SWEEP_SECONDS -e CAK_QUOTA_ALERT_SWEEP_SECONDS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
