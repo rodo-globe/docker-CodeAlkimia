@@ -7,7 +7,7 @@
 # =============================================================================
 
 .PHONY: help up down down-wipe ps logs unseal \
-        build install arch test typecheck shell-node \
+        build install arch test typecheck check shell-node \
         run-core serve-console stop-dev seed screenshots broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
 
 COMPOSE := docker compose
@@ -34,6 +34,7 @@ help:
 	@echo "  make arch             solo la verificación de arquitectura"
 	@echo "  make test             tests (Vitest) de todos los paquetes"
 	@echo "  make typecheck        tsc --noEmit de todos los paquetes"
+	@echo "  make check            arquitectura + tipos + tests + build, en un solo comando"
 	@echo ""
 	@echo "Verificación en ejecución (broker, decisión #55):"
 	@echo "  make broker-smoke     verificación auto-disparada + app corriendo + V3 (flujo y borde)"
@@ -103,6 +104,11 @@ test:
 typecheck:
 	@$(NODE) pnpm run typecheck
 
+# Verificación completa con un solo comando: límites de arquitectura, tipos, tests y build
+# de todos los paquetes. Es el criterio de «verde» del repositorio (PLAN, fase 0).
+check:
+	@$(NODE) sh -c 'pnpm run arch && pnpm run typecheck && CI=1 pnpm run test && pnpm -r build'
+
 # -----------------------------------------------------------------------------
 # Runtime de desarrollo (dentro de cak-node)
 # -----------------------------------------------------------------------------
@@ -132,16 +138,13 @@ stop-dev:
 # Carga datos de demo idempotentes en la base (consola con datos reales).
 # Corre core/scripts/seed.ts (TS ejecutado por node vía type-stripping, sin
 # compilar) conectando como owner/superuser (cak_user), que bypassea RLS. El
-# script aplica migraciones pendientes antes de sembrar y es repetible: se puede
-# `make down-wipe && make up && make run-core && make seed` (o sólo `make seed`
-# tras `make up`, ya que el propio script migra) y reconstruye todo.
+# script aplica migraciones pendientes antes de sembrar y es repetible. Siembra
+# solo datos de plataforma (tenant demo, clientes, usuarios, proyectos, licencias);
+# nada de lo que produce el motor. Borra y rehace todo el tenant demo.
 # Credenciales de login demo: las imprime el script al terminar.
 seed:
 	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_OWNER_DATABASE_URL=postgresql://cak_user:password@postgres:5432/codealkimia \
-		-e CAK_S3_ENDPOINT=http://seaweedfs:8333 \
-		-e CAK_S3_ACCESS_KEY=cak-dev-key -e CAK_S3_SECRET_KEY=cak-dev-secret \
-		-e CAK_S3_BUCKET=cak-source -e CAK_S3_REGION=us-east-1 \
 		cak-node sh -c 'cd core && node scripts/seed.ts'
 
 # Validación visual / e2e de la consola: loguea de forma determinista con las
@@ -369,7 +372,7 @@ docs-stop:
 docs-image:
 	@$(COMPOSE) --profile docs build cak-docs
 
-# Genera el sitio estático en codealkimia/docs/manuales/sitio; --strict falla ante
+# Genera el sitio estático en codealkimia/docs/old/manuales/sitio; --strict falla ante
 # enlaces rotos o archivos omitidos. Corre como el uid del host para poder escribir.
 docs-build:
 	@$(COMPOSE) --profile docs run --rm --user $(shell id -u):$(shell id -g) \

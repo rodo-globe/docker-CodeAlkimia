@@ -358,7 +358,7 @@ services:
       - docs
     working_dir: /docs
     volumes:
-      - ../codealkimia/docs/manuales:/docs
+      - ../codealkimia/docs/old/manuales:/docs
     ports:
       - "${CAK_DOCS_PORT:-18000}:8000"
     command: ["serve", "-a", "0.0.0.0:8000", "-f", "mkdocs.yml"]
