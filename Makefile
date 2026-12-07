@@ -138,6 +138,13 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # Tareas programadas y avisos (decisión #94), en el rol orchestrator:
 # CAK_SCHEDULE_TICK_SECONDS (20), CAK_NOTIFICATION_SWEEP_SECONDS (20) y
 # CAK_QUOTA_ALERT_SWEEP_SECONDS (300); 0 desactiva cada pasada.
+# Ingesta del código: CAK_SOURCE_WATCH_SECONDS (300; 0 desactiva la detección de
+# versiones nuevas en el repositorio), límites CAK_SOURCE_ARCHIVE_MAX_BYTES,
+# CAK_SOURCE_MAX_FILES, CAK_SOURCE_MAX_FILE_BYTES y CAK_SOURCE_MAX_TOTAL_BYTES.
+# CAK_SOURCE_GIT_ALLOW_FILE=1 admite repositorios file:// (solo para pruebas).
+# CAK_EXEC_BROKER_URL: broker de ejecución por el que el core arranca los runners
+# efímeros (decisión #55); el core no tiene socket de Docker.
+CAK_EXEC_BROKER_URL ?= http://cak-exec-broker:8077
 run-core:
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -150,6 +157,9 @@ run-core:
 		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
 		-e CAK_ROLE -e CAK_JOB_WORKERS -e CAK_JOB_HEARTBEAT_SECONDS -e CAK_JOB_STALLED_SECONDS -e CAK_JOB_SUPERVISOR_SECONDS \
 		-e CAK_SCHEDULE_TICK_SECONDS -e CAK_NOTIFICATION_SWEEP_SECONDS -e CAK_QUOTA_ALERT_SWEEP_SECONDS \
+		-e CAK_SOURCE_GIT_ALLOW_FILE -e CAK_SOURCE_WATCH_SECONDS -e CAK_SOURCE_ARCHIVE_MAX_BYTES \
+		-e CAK_SOURCE_MAX_FILES -e CAK_SOURCE_MAX_FILE_BYTES -e CAK_SOURCE_MAX_TOTAL_BYTES \
+		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
@@ -416,10 +426,26 @@ hom-plan-conformance:
 	@bash spikes/plan-conformance/run.sh
 
 # -----------------------------------------------------------------------------
+# Ejecución del sistema origen (tarea 3.20, decisión #81).
+# `runner-browser-image` construye la imagen del runner efímero con navegador
+# (cak-runner-browser:1) que el broker arranca por caso; su contexto de build es
+# el directorio del runner en el repo del producto. `broker-refresh` recompila
+# el broker de ejecución y lo reinicia. Ambos son necesarios una vez antes de
+# ejecutar casos contra el origen, y otra vez cuando cambia el runner o el broker.
+# -----------------------------------------------------------------------------
+.PHONY: runner-browser-image broker-refresh
+runner-browser-image:
+	@docker build -t cak-runner-browser:1 -f runners/browser/Dockerfile ../codealkimia/exec-broker/runners/browser
+
+broker-refresh:
+	@$(NODE) sh -c 'pnpm --filter @cak/spi build && pnpm --filter @cak/exec-broker build'
+	@docker restart cak-exec-broker
+
+# -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,
 # servidos por el contenedor cak-docs (profile `docs`). Mismo enfoque que MTF.
 # -----------------------------------------------------------------------------
-.PHONY: docs-serve docs-stop docs-build docs-image
+.PHONY: docs-serve docs-stop docs-build docs-image docs-builder-image
 
 docs-serve:
 	@$(COMPOSE) --profile docs up -d cak-docs
@@ -431,6 +457,12 @@ docs-stop:
 # La imagen lleva el plugin que arma, por documento, la página que se manda a PDF.
 docs-image:
 	@$(COMPOSE) --profile docs build cak-docs
+
+# Imagen con la que el broker construye el sitio de la documentación generada de
+# un sistema (PLAN 3.11): MkDocs, el tema y Mermaid con versión fija. Hay que
+# construirla una vez por máquina (y de nuevo cuando cambia docs-builder/).
+docs-builder-image:
+	@$(COMPOSE) --profile images build cak-docs-builder
 
 # Genera el sitio estático en codealkimia/docs/old/manuales/sitio; --strict falla ante
 # enlaces rotos o archivos omitidos. Corre como el uid del host para poder escribir.

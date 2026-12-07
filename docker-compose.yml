@@ -370,6 +370,22 @@ services:
     networks:
       - cak-network
 
+  # ---------------------------------------------------------------------------
+  # cak-docs-builder — imagen con la que el broker de ejecución construye el
+  # sitio estático de la documentación generada de un sistema (PLAN 3.11). No es
+  # un servicio: nunca queda corriendo. El profile `images` existe solo para
+  # construirla (make docs-builder-image); el broker la lanza como runner
+  # efímero sin red ni privilegios cuando el core pide una exportación.
+  # La etiqueta es la versión del constructor: si cambian MkDocs, el tema o
+  # Mermaid, se sube el número acá y en CAK_DOCS_BUILDER_IMAGE del core.
+  # ---------------------------------------------------------------------------
+  cak-docs-builder:
+    build: ./docs-builder
+    image: cak-docs-builder:1
+    profiles:
+      - images
+    network_mode: none
+
 # -----------------------------------------------------------------------------
 # Volúmenes nombrados — persisten entre down y up; se borran solo con
 # ./scripts/dev-down.sh --wipe
