@@ -12,12 +12,18 @@
 
 COMPOSE := docker compose
 
+# Config de infra activa (la misma que lee compose): puertos y política de destinos de red.
+-include .env
+
 # Los builds corren como el uid/gid del host para que node_modules y artefactos
 # queden owned por el usuario, no por root. HOME=/tmp evita depender del home
 # de root; pnpm se invoca vía corepack (cache en ./node-cache, bind del host).
 # Con las credenciales AppRole presentes, los tests contra la bóveda real se ejecutan.
 VAULT_ENV := $(if $(wildcard openbao/.secrets/cak-core.env),--env-file openbao/.secrets/cak-core.env,)
-NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp $(VAULT_ENV) cak-node
+# Secreto compartido con el broker de ejecución (make broker-token).
+BROKER_TOKEN_FILE := openbao/.secrets/exec-broker.env
+BROKER_TOKEN_ENV = $(if $(wildcard $(BROKER_TOKEN_FILE)),--env-file $(BROKER_TOKEN_FILE),)
+NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp $(VAULT_ENV) $(BROKER_TOKEN_ENV) cak-node
 
 help:
 	@echo "Makefile docker-CodeAlkimia — comandos disponibles:"
@@ -144,8 +150,18 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # CAK_SOURCE_GIT_ALLOW_FILE=1 admite repositorios file:// (solo para pruebas).
 # CAK_EXEC_BROKER_URL: broker de ejecución por el que el core arranca los runners
 # efímeros (decisión #55); el core no tiene socket de Docker.
+# CAK_EXEC_BROKER_TOKEN: secreto compartido con el broker (openbao/.secrets/exec-broker.env,
+# generado por `make broker-token`); el core lo presenta en cada pedido.
+# Destinos de red (política de la instalación, ver dev.env): CAK_NETWORK_DENY,
+# CAK_NETWORK_ALLOW, CAK_NETWORK_PLATFORM_HOSTS (nombres de servicios de la plataforma
+# además de los que el core deduce de su propia configuración) y
+# CAK_NETWORK_DENY_OWN_NETWORKS (1; 0 deja de negar las redes del propio proceso).
+# CAK_SOURCE_MAX_DOWNLOAD_BYTES: tope de lo que baja un clon del repositorio (4 GiB).
+# Lectura de la base de origen: CAK_SOURCE_DB_CONNECT_TIMEOUT_MS (15000) y
+# CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS (600000).
 CAK_EXEC_BROKER_URL ?= http://cak-exec-broker:8077
-run-core:
+export CAK_NETWORK_DENY CAK_NETWORK_ALLOW
+run-core: broker-token
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
 		-e CAK_OWNER_DATABASE_URL=postgresql://cak_user:password@postgres:5432/codealkimia \
@@ -159,7 +175,9 @@ run-core:
 		-e CAK_SCHEDULE_TICK_SECONDS -e CAK_NOTIFICATION_SWEEP_SECONDS -e CAK_QUOTA_ALERT_SWEEP_SECONDS \
 		-e CAK_SOURCE_GIT_ALLOW_FILE -e CAK_SOURCE_WATCH_SECONDS -e CAK_SOURCE_ARCHIVE_MAX_BYTES \
 		-e CAK_SOURCE_MAX_FILES -e CAK_SOURCE_MAX_FILE_BYTES -e CAK_SOURCE_MAX_TOTAL_BYTES \
-		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) \
+		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) --env-file $(BROKER_TOKEN_FILE) \
+		-e CAK_NETWORK_DENY -e CAK_NETWORK_ALLOW -e CAK_NETWORK_PLATFORM_HOSTS -e CAK_NETWORK_DENY_OWN_NETWORKS \
+		-e CAK_SOURCE_MAX_DOWNLOAD_BYTES -e CAK_SOURCE_DB_CONNECT_TIMEOUT_MS -e CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
@@ -433,13 +451,21 @@ hom-plan-conformance:
 # el broker de ejecución y lo reinicia. Ambos son necesarios una vez antes de
 # ejecutar casos contra el origen, y otra vez cuando cambia el runner o el broker.
 # -----------------------------------------------------------------------------
-.PHONY: runner-browser-image broker-refresh
+# `broker-token` genera, una sola vez, el secreto compartido entre el core y el
+# broker (fuera de git). El broker lo toma al crearse; el core, al arrancar.
+.PHONY: runner-browser-image broker-refresh broker-token
+broker-token:
+	@test -s $(BROKER_TOKEN_FILE) || { \
+		mkdir -p $(dir $(BROKER_TOKEN_FILE)); \
+		( umask 077; printf 'CAK_EXEC_BROKER_TOKEN=%s\n' "$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > $(BROKER_TOKEN_FILE) ); \
+		echo "Secreto del broker de ejecución generado en $(BROKER_TOKEN_FILE)."; }
+
 runner-browser-image:
 	@docker build -t cak-runner-browser:1 -f runners/browser/Dockerfile ../codealkimia/exec-broker/runners/browser
 
-broker-refresh:
+broker-refresh: broker-token
 	@$(NODE) sh -c 'pnpm --filter @cak/spi build && pnpm --filter @cak/exec-broker build'
-	@docker restart cak-exec-broker
+	@$(COMPOSE) up -d --force-recreate --no-deps cak-exec-broker
 
 # -----------------------------------------------------------------------------
 # Manuales del producto (MkDocs Material) — docs del repo hermano codealkimia,

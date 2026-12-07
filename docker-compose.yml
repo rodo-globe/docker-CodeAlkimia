@@ -302,6 +302,11 @@ services:
       # el operador monta la suya). Los tests contra la bóveda real usan esta dirección.
       NODE_EXTRA_CA_CERTS: /etc/cak/openbao-ca.crt
       CAK_TEST_OPENBAO_ADDR: https://openbao:8200
+    # Secreto compartido con el broker de ejecución (make broker-token): lo heredan
+    # el core y las verificaciones que hablan con el broker desde este container.
+    env_file:
+      - path: ./openbao/.secrets/exec-broker.env
+        required: false
     volumes:
       - ../codealkimia:/workspace
       - ./node-cache:/cache
@@ -336,6 +341,16 @@ services:
       # que el broker devuelve (alcanzable por el humano Y por el motor que las
       # maneja en V3). En dev-escritorio = IP de Mac Pro; parametrizable por .env.
       CAK_APP_PUBLISH_HOST: ${CAK_APP_PUBLISH_HOST:-172.23.0.166}
+      # Destinos de red que un runner no alcanza aunque el pedido los traiga
+      # (segunda barrera; la primera es la política del core). Ver dev.env.
+      CAK_NETWORK_DENY: ${CAK_NETWORK_DENY:-}
+      CAK_NETWORK_ALLOW: ${CAK_NETWORK_ALLOW:-}
+    # CAK_EXEC_BROKER_TOKEN: secreto compartido de la instalación. Sin él el broker
+    # rechaza todo pedido (503); con él exige `Authorization: Bearer`. Lo genera
+    # `make broker-token` (dev-up.sh lo hace al levantar el entorno).
+    env_file:
+      - path: ./openbao/.secrets/exec-broker.env
+        required: false
     volumes:
       - ../codealkimia:/workspace
       - /var/run/docker.sock:/var/run/docker.sock   # ÚNICO montaje del socket — aislado al broker

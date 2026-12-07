@@ -25,7 +25,7 @@ import { DataMigrationService } from '/workspace/core/dist/modules/data/data-mig
 import { MysqlAdapter } from '/workspace/core/dist/modules/data/adapters/mysql.adapter.js';
 import { PostgresAdapter } from '/workspace/core/dist/modules/data/adapters/postgres.adapter.js';
 import { Normalizer } from '/workspace/core/dist/modules/harness/normalizer.js';
-import { buildAngularSpaProject } from '/workspace/core/dist/modules/equivalence/angular-spa-render.js';
+import { buildAngularSpaProject } from '/tmp/angular-spa-scaffold.mjs';
 import { DOM_PROBE_SCRIPT } from '/workspace/core/dist/modules/equivalence/screen-render.js';
 import { screenMatches } from '/workspace/core/dist/modules/equivalence/screen-equivalence.service.js';
 import { parseDjangoTemplate } from '/workspace/core/dist/modules/analysis/django-template.js';

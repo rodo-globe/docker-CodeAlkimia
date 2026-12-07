@@ -24,7 +24,7 @@ RUN npm install --omit=dev --no-audit --no-fund \
     && npx playwright install --with-deps chromium \
     && chmod -R a+rX /ms-playwright /runner \
     && rm -rf /var/lib/apt/lists/* /root/.npm
-COPY run-case.mjs egress-proxy.mjs ./
+COPY run-case.mjs egress-proxy.mjs trace-scrub.mjs ./
 # Directorio de salida: el broker lo monta como volumen del contenedor y lo lee
 # cuando el runner terminó. Debe pertenecer al usuario sin privilegios.
 RUN mkdir /out && chown 65534:65534 /out && chmod a+r /runner/*.mjs

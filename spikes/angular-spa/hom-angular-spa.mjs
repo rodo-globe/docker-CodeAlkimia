@@ -9,7 +9,7 @@
 // las unidades presentacionales (acá known-good que honran el contrato de
 // ensamblado; la generación per-pantalla por el LLM está cerrada en
 // hom-angular-v3-live). Más una contraprueba (quitar una acción → V3 failed).
-import { buildAngularSpaProject } from '/workspace/core/dist/modules/equivalence/angular-spa-render.js';
+import { buildAngularSpaProject } from '/tmp/angular-spa-scaffold.mjs';
 import { DOM_PROBE_SCRIPT } from '/workspace/core/dist/modules/equivalence/screen-render.js';
 import { screenMatches } from '/workspace/core/dist/modules/equivalence/screen-equivalence.service.js';
 import { parseDjangoTemplate } from '/workspace/core/dist/modules/analysis/django-template.js';

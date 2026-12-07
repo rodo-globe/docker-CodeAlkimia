@@ -15,6 +15,7 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 docker cp "$HERE/hom-angular-spa.mjs" cak-node:/tmp/hom-angular-spa.mjs
+docker cp "$HERE/angular-spa-scaffold.mjs" cak-node:/tmp/angular-spa-scaffold.mjs
 
 set +e
 docker exec \
@@ -24,5 +25,5 @@ docker exec \
 rc=$?
 set -e
 
-docker exec cak-node rm -f /tmp/hom-angular-spa.mjs
+docker exec cak-node rm -f /tmp/hom-angular-spa.mjs /tmp/angular-spa-scaffold.mjs
 exit $rc

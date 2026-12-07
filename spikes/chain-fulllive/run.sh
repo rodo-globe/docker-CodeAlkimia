@@ -37,6 +37,7 @@ PG_URL="postgresql://cak_user:password@postgres:5432/codealkimia"
 
 echo "==> Encadenado: migración real (Seam MySQL ${GW}:19306 → PG destino) + backend + SPA + V2/V3…"
 docker cp "$HERE/hom-chain.mjs" cak-node:/tmp/hom-chain.mjs
+docker cp "$HERE/../angular-spa/angular-spa-scaffold.mjs" cak-node:/tmp/angular-spa-scaffold.mjs
 
 set +e
 docker exec \
@@ -48,7 +49,7 @@ docker exec \
 rc=$?
 set -e
 
-docker exec cak-node rm -f /tmp/hom-chain.mjs
+docker exec cak-node rm -f /tmp/hom-chain.mjs /tmp/angular-spa-scaffold.mjs
 if [ "$rc" -eq 0 ]; then
   echo
   echo "OK — encadenado full-stack sobre datos migrados verificado (migración real + backend destino + SPA ensamblada + V2/V3)."

@@ -9,9 +9,9 @@ flujos canónicos** (§3.2) con **V3** (equivalencia de flujo). Es el análogo d
 
 - Build con el **toolchain real de la consola** (`@angular/build:application`,
   esbuild + AOT, **zoneless**) — lo mismo que se desplegaría.
-- `core/src/modules/equivalence/angular-spa-render.ts` es el scaffold **puro**:
+- `spikes/angular-spa/angular-spa-scaffold.mjs` es el scaffold **puro**:
   shell (`app`, rutas, páginas) + la API (`/api`) + las dos pantallas, como set de
-  archivos (test offline `angular-spa-render.spec.ts`).
+  archivos.
 - **Contrato de ensamblado** (la misma idea que el contrato del full-live Node):
   cada pantalla migrada es standalone, default export, con selector fijo
   (`app-listado` / `app-alta`), `@Input() rows`/`options` y `@Output() action`.

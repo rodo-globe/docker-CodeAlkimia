@@ -30,6 +30,13 @@ fi
 "$ROOT_DIR/openbao/gen-tls.sh"
 mkdir -p "$ROOT_DIR/openbao/.secrets"
 
+# Secreto compartido entre el core y el broker de ejecución: se genera una vez.
+BROKER_TOKEN_FILE="$ROOT_DIR/openbao/.secrets/exec-broker.env"
+if [ ! -s "$BROKER_TOKEN_FILE" ]; then
+    ( umask 077; printf 'CAK_EXEC_BROKER_TOKEN=%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$BROKER_TOKEN_FILE" )
+    echo "🔑 Secreto del broker de ejecución generado."
+fi
+
 # Cache del contenedor de build, owned por el usuario del host.
 mkdir -p "$ROOT_DIR/node-cache"
 
