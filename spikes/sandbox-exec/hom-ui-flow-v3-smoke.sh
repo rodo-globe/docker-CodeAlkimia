@@ -10,13 +10,16 @@
 # La evidencia queda en cak-node:/tmp/evidence (video .webm + trace.zip); este script
 # la vuelca a spikes/sandbox-exec/_evidence/ (gitignored).
 set -eu
+# Secreto compartido con el broker de ejecución (make broker-token): sin él el broker responde 401.
+BROKER_TOKEN_FILE="${CAK_EXEC_BROKER_TOKEN_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/openbao/.secrets/exec-broker.env}"
+[ -s "$BROKER_TOKEN_FILE" ] || { echo "Falta $BROKER_TOKEN_FILE: correr 'make broker-token' y recrear el broker (make broker-refresh)." >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 docker cp "$HERE/hom-ui-flow-v3.mjs" cak-node:/tmp/hom-ui-flow-v3.mjs
 # Los subtitulos se queman en el idioma del proyecto (CAK_EVIDENCE_LOCALE, default es);
 # ademas se emite un WebVTT sidecar para subtitulos conmutables en el reproductor.
 docker exec \
-  -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
+  --env-file "$BROKER_TOKEN_FILE" -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
   -e CAK_EVIDENCE_LOCALE="${CAK_EVIDENCE_LOCALE:-es}" \
   cak-node node /tmp/hom-ui-flow-v3.mjs

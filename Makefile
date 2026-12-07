@@ -158,7 +158,8 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # CAK_NETWORK_DENY_OWN_NETWORKS (1; 0 deja de negar las redes del propio proceso).
 # CAK_SOURCE_MAX_DOWNLOAD_BYTES: tope de lo que baja un clon del repositorio (4 GiB).
 # Lectura de la base de origen: CAK_SOURCE_DB_CONNECT_TIMEOUT_MS (15000) y
-# CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS (600000).
+# CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS (600000). Lectura del catálogo (prueba de acceso y
+# estructura): CAK_SOURCE_DB_CATALOG_TIMEOUT_MS (60000).
 CAK_EXEC_BROKER_URL ?= http://cak-exec-broker:8077
 export CAK_NETWORK_DENY CAK_NETWORK_ALLOW
 run-core: broker-token
@@ -177,7 +178,7 @@ run-core: broker-token
 		-e CAK_SOURCE_MAX_FILES -e CAK_SOURCE_MAX_FILE_BYTES -e CAK_SOURCE_MAX_TOTAL_BYTES \
 		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) --env-file $(BROKER_TOKEN_FILE) \
 		-e CAK_NETWORK_DENY -e CAK_NETWORK_ALLOW -e CAK_NETWORK_PLATFORM_HOSTS -e CAK_NETWORK_DENY_OWN_NETWORKS \
-		-e CAK_SOURCE_MAX_DOWNLOAD_BYTES -e CAK_SOURCE_DB_CONNECT_TIMEOUT_MS -e CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS \
+		-e CAK_SOURCE_MAX_DOWNLOAD_BYTES -e CAK_SOURCE_DB_CONNECT_TIMEOUT_MS -e CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS -e CAK_SOURCE_DB_CATALOG_TIMEOUT_MS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
 	@echo "cak-core arrancando en :3001 (interno). Logs: docker exec cak-node sh -c 'true' — usar make stop-core para detener."
@@ -338,7 +339,7 @@ hom-springboot-v3-smoke:
 # requiere el modelo. Requiere el stack (make up) y el broker con el dist actualizado.
 hom-sidecar-smoke:
 	@docker cp spikes/sandbox-exec/hom-sidecar-smoke.mjs cak-node:/tmp/hom-sidecar-smoke.mjs
-	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/hom-sidecar-smoke.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-sidecar-smoke.mjs; exit $$rc
+	@docker exec --env-file $(BROKER_TOKEN_FILE) -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/hom-sidecar-smoke.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-sidecar-smoke.mjs; exit $$rc
 
 # RENDER ANGULAR V3 (HOM-001 it.4b-ii, opción A): buildea un componente «listado»
 # known-good con el MISMO toolchain que la consola (@angular/build:application,
@@ -363,7 +364,7 @@ hom-angular-v3-live:
 # contraprueba. Analogo Node del lazo javac de H0.2. No usa el modelo local.
 hom-ts-v1-check:
 	@docker cp spikes/ts-v1/ts-v1-check.mjs cak-node:/tmp/ts-v1-check.mjs
-	@docker exec -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/ts-v1-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/ts-v1-check.mjs; exit $$rc
+	@docker exec --env-file $(BROKER_TOKEN_FILE) -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 cak-node node /tmp/ts-v1-check.mjs; rc=$$?; docker exec cak-node rm -f /tmp/ts-v1-check.mjs; exit $$rc
 
 # EL «PEDIDOS» DESTINO NODE REAL (HOM-001 it.5): Node/TypeScript + node-postgres,
 # empaquetado en la imagen node:22-bookworm del perfil (multi-stage), desplegado por el
@@ -390,7 +391,7 @@ hom-node-v1-live:
 # CAK_LOCAL_CODE_MODEL por entorno. Diagnóstico de compilación: CAK_BUILD_LOCAL=1.
 hom-node-fulllive:
 	@docker cp spikes/node-app/hom-node-fulllive.mjs cak-node:/tmp/hom-node-fulllive.mjs
-	@docker exec -e CAK_STATION_LLM_KEY="$$CAK_STATION_LLM_KEY" -e CAK_OPENAI_BASE_URL="$$CAK_OPENAI_BASE_URL" -e CAK_LOCAL_CODE_MODEL="$$CAK_LOCAL_CODE_MODEL" -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace/console cak-node node /tmp/hom-node-fulllive.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-node-fulllive.mjs; exit $$rc
+	@docker exec -e CAK_STATION_LLM_KEY="$$CAK_STATION_LLM_KEY" -e CAK_OPENAI_BASE_URL="$$CAK_OPENAI_BASE_URL" -e CAK_LOCAL_CODE_MODEL="$$CAK_LOCAL_CODE_MODEL" --env-file $(BROKER_TOKEN_FILE) -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -w /workspace/console cak-node node /tmp/hom-node-fulllive.mjs; rc=$$?; docker exec cak-node rm -f /tmp/hom-node-fulllive.mjs; exit $$rc
 
 # MIGRACIÓN DE DATOS REAL cross-DBMS (HOM-002): el motor lee el MySQL vivo de la app
 # origen de referencia (Seam/JSF, «Pedidos», sembrada §3.4), convierte por el mapping

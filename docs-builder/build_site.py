@@ -1,12 +1,12 @@
 """Builds the static site of a generated MkDocs project inside an isolated runner.
 
-Input: the project, as a zip, on standard input.
-Output: the built site, as a zip, base64-encoded, on standard output.
-The log of the build goes to standard error; a non-zero exit means no site.
+Input: the project, as a zip, in /in/project.zip (placed by the execution broker).
+Output: the built site, as a zip, in /out/site.zip (read by the execution broker).
+Neither goes through the standard streams, so neither has a size limit other
+than the ceilings of the installation. The log of the build goes to standard
+error; a non-zero exit means no site.
 """
 
-import base64
-import io
 import os
 import re
 import shutil
@@ -15,6 +15,8 @@ import sys
 import zipfile
 
 WORK = "/work"
+INPUT = "/in/project.zip"
+OUTPUT = "/out/site.zip"
 PROJECT = os.path.join(WORK, "project")
 SITE = os.path.join(WORK, "site")
 MERMAID = "/opt/cak/assets/mermaid.min.js"
@@ -34,10 +36,10 @@ def fail(message):
     sys.exit(2)
 
 
-def extract(data):
+def extract():
     """Unpacks the project, refusing anything that is not a plain file inside it."""
     try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
+        archive = zipfile.ZipFile(INPUT)
     except zipfile.BadZipFile:
         fail("the input is not a zip archive")
     entries = archive.infolist()
@@ -82,13 +84,12 @@ def self_contained():
 
 
 def main():
-    data = sys.stdin.buffer.read()
-    if not data:
+    if not os.path.isfile(INPUT) or os.path.getsize(INPUT) == 0:
         fail("no project received")
     shutil.rmtree(PROJECT, ignore_errors=True)
     shutil.rmtree(SITE, ignore_errors=True)
     os.makedirs(PROJECT)
-    extract(data)
+    extract()
     if not os.path.isfile(os.path.join(PROJECT, "mkdocs.yml")):
         fail("the project has no mkdocs.yml")
 
@@ -117,9 +118,8 @@ def main():
 
     self_contained()
 
-    packed = io.BytesIO()
     count = 0
-    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+    with zipfile.ZipFile(OUTPUT, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
         for folder, folders, files in os.walk(SITE):
             folders.sort()
             for name in sorted(files):
@@ -127,13 +127,10 @@ def main():
                 info = zipfile.ZipInfo(os.path.relpath(full, SITE).replace(os.sep, "/"), date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o100644 << 16
-                with open(full, "rb") as source:
-                    out.writestr(info, source.read())
+                with open(full, "rb") as source, out.open(info, "w", force_zip64=True) as target:
+                    shutil.copyfileobj(source, target)
                 count += 1
     sys.stderr.write("site build: %d files\n" % count)
-    sys.stdout.write(base64.b64encode(packed.getvalue()).decode("ascii"))
-    sys.stdout.flush()
-
 
 if __name__ == "__main__":
     main()

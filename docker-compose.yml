@@ -345,6 +345,10 @@ services:
       # (segunda barrera; la primera es la política del core). Ver dev.env.
       CAK_NETWORK_DENY: ${CAK_NETWORK_DENY:-}
       CAK_NETWORK_ALLOW: ${CAK_NETWORK_ALLOW:-}
+      # Topes del intercambio de archivos con un runner (POST /sandbox/exchange), en
+      # bytes. Vacío = los del producto (256 MiB de entrada, 512 MiB de salida).
+      CAK_SANDBOX_MAX_INPUT_BYTES: ${CAK_SANDBOX_MAX_INPUT_BYTES:-}
+      CAK_SANDBOX_MAX_OUTPUT_BYTES: ${CAK_SANDBOX_MAX_OUTPUT_BYTES:-}
     # CAK_EXEC_BROKER_TOKEN: secreto compartido de la instalación. Sin él el broker
     # rechaza todo pedido (503); con él exige `Authorization: Bearer`. Lo genera
     # `make broker-token` (dev-up.sh lo hace al levantar el entorno).
@@ -396,7 +400,7 @@ services:
   # ---------------------------------------------------------------------------
   cak-docs-builder:
     build: ./docs-builder
-    image: cak-docs-builder:1
+    image: cak-docs-builder:2
     profiles:
       - images
     network_mode: none

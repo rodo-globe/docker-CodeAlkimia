@@ -13,6 +13,9 @@
 #   [CAK_EVIDENCE_LOCALE=es|en] bash hom-node-v3-smoke.sh
 # La evidencia queda en spikes/node-app/_evidence/ (gitignored).
 set -eu
+# Secreto compartido con el broker de ejecución (make broker-token): sin él el broker responde 401.
+BROKER_TOKEN_FILE="${CAK_EXEC_BROKER_TOKEN_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/openbao/.secrets/exec-broker.env}"
+[ -s "$BROKER_TOKEN_FILE" ] || { echo "Falta $BROKER_TOKEN_FILE: correr 'make broker-token' y recrear el broker (make broker-refresh)." >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LOCALE="${CAK_EVIDENCE_LOCALE:-es}"
 
@@ -20,7 +23,7 @@ docker cp "$HERE/hom-node-v3.mjs" cak-node:/tmp/hom-node-v3.mjs
 
 set +e
 docker exec \
-  -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
+  --env-file "$BROKER_TOKEN_FILE" -e CAK_EXEC_BROKER_URL=http://cak-exec-broker:8077 \
   -e CAK_EVIDENCE_LOCALE="$LOCALE" \
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
   -w /workspace/console \

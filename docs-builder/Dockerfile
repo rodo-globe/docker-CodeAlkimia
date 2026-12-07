@@ -15,9 +15,10 @@
 # Versiones fijas. Licencias: MkDocs (BSD-2-Clause), Material for MkDocs (MIT),
 # PyMdown Extensions (MIT), jieba (MIT), Mermaid (MIT), iframe-worker (MIT).
 #
-# Entrada: el proyecto MkDocs en un zip, por la entrada estándar.
-# Salida: el sitio construido en un zip, en base64, por la salida estándar.
-# El registro de la construcción va por la salida de error.
+# Entrada: el proyecto MkDocs en un zip, en /in/project.zip (lo coloca el broker).
+# Salida: el sitio construido en un zip, en /out/site.zip (lo lee el broker).
+# Ninguno pasa por las entradas/salidas estándar: no hay tope de tamaño más que
+# los de la instalación. El registro de la construcción va por la salida de error.
 # =============================================================================
 FROM node:22-bookworm-slim AS mermaid
 WORKDIR /fetch
@@ -37,6 +38,10 @@ COPY --from=mermaid /fetch/package/LICENSE /opt/cak/assets/mermaid.LICENSE
 COPY --from=mermaid /fetch/shim/package/shim/index.js /opt/cak/assets/iframe-worker-shim.js
 COPY --from=mermaid /fetch/shim/package/LICENSE /opt/cak/assets/iframe-worker.LICENSE
 COPY build_site.py harden.py /opt/cak/
+
+# Directorios del intercambio de archivos con el broker: son volúmenes del
+# contenedor; la salida debe poder escribirla el usuario sin privilegios del runner.
+RUN mkdir -p /in /out && chown 65534:65534 /out
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
