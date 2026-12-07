@@ -6,7 +6,7 @@
 # pasan por containers.
 # =============================================================================
 
-.PHONY: help up down down-wipe ps logs unseal stop-core \
+.PHONY: help up down down-wipe ps logs unseal stop-core source-db-up source-db-down source-db-ps \
         build install arch test typecheck check shell-node \
         run-core serve-console stop-dev seed screenshots compare broker-smoke screen-v3-smoke hom-screen-v3-smoke confirmar-v1-smoke alta-v1-smoke confirmar-diff-smoke hom-app-v3-smoke hom-ui-flow-v3-smoke hom-spa-v3-smoke hom-alta-options-v3-smoke hom-sidecar-smoke hom-springboot-v3-smoke hom-data-migration hom-angular-spa hom-chain hom-sqlserver hom-plan-proposal hom-plan-conformance
 
@@ -23,7 +23,14 @@ VAULT_ENV := $(if $(wildcard openbao/.secrets/cak-core.env),--env-file openbao/.
 # Secreto compartido con el broker de ejecución (make broker-token).
 BROKER_TOKEN_FILE := openbao/.secrets/exec-broker.env
 BROKER_TOKEN_ENV = $(if $(wildcard $(BROKER_TOKEN_FILE)),--env-file $(BROKER_TOKEN_FILE),)
-NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp $(VAULT_ENV) $(BROKER_TOKEN_ENV) cak-node
+# Motores que hacen de base del origen (profile `source-db`): las pruebas de integración de los
+# adaptadores de DBMS los usan con la cuenta administradora, por nombre de servicio. Las pruebas
+# sondean el servidor: si no está levantado (make source-db-up) se saltean diciendo por qué.
+SQLSERVER_SA_PASSWORD ?= Cak.Dev.Passw0rd
+MYSQL_ROOT_PASSWORD ?= password
+SOURCE_DB_TEST_ENV := -e CAK_TEST_MSSQL_ADMIN_URL=sqlserver://sa:$(SQLSERVER_SA_PASSWORD)@sqlserver:1433/ \
+                      -e CAK_TEST_MYSQL_ADMIN_URL=mysql://root:$(MYSQL_ROOT_PASSWORD)@mysql:3306/
+NODE := docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp $(VAULT_ENV) $(BROKER_TOKEN_ENV) $(SOURCE_DB_TEST_ENV) cak-node
 
 help:
 	@echo "Makefile docker-CodeAlkimia — comandos disponibles:"
@@ -35,6 +42,11 @@ help:
 	@echo "  make ps               Estado de los services"
 	@echo "  make logs             Logs en vivo de todos los services"
 	@echo "  make unseal           Desella OpenBao tras un restart del container (DEV)"
+	@echo ""
+	@echo "Motores que hacen de base del origen (profile source-db; pruebas reales de los adaptadores de DBMS):"
+	@echo "  make source-db-up     Levanta SQL Server 2022 Developer (:11433) y MySQL 8.0 (:13306) y espera a que respondan"
+	@echo "  make source-db-down   Los detiene (mantiene datos)"
+	@echo "  make source-db-ps     Estado de los dos motores"
 	@echo ""
 	@echo "Build del monorepo (corre dentro de cak-node):"
 	@echo "  make install          pnpm install"
@@ -83,6 +95,23 @@ ps:
 
 logs:
 	@$(COMPOSE) logs -f
+
+# Motores que hacen de base del origen (SQL Server y MySQL), fuera del arranque normal.
+# Con ellos levantados, `make test` y `make check` ejecutan de verdad las pruebas de
+# integración de los adaptadores de DBMS; sin ellos, esas pruebas se saltean con el motivo.
+# `--wait` vuelve cuando el healthcheck de cada motor pasó (SQL Server tarda ~30 s la primera vez).
+SOURCE_DB := $(COMPOSE) --profile source-db
+SOURCE_DB_SERVICES := sqlserver mysql
+
+source-db-up:
+	@$(SOURCE_DB) up -d --wait $(SOURCE_DB_SERVICES)
+	@echo "SQL Server en :$${CAK_SQLSERVER_PORT:-11433} (sa) y MySQL en :$${CAK_MYSQL_PORT:-13306} (root). Credenciales de desarrollo en dev.env."
+
+source-db-down:
+	@$(SOURCE_DB) stop $(SOURCE_DB_SERVICES)
+
+source-db-ps:
+	@$(SOURCE_DB) ps $(SOURCE_DB_SERVICES)
 
 # Desella OpenBao tras un restart del container (arranca sellado en Raft+Shamir).
 # Sólo DEV: lee la unseal key de openbao/.secrets/init.json. En prod lo hace el
@@ -162,6 +191,10 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # estructura): CAK_SOURCE_DB_CATALOG_TIMEOUT_MS (60000).
 CAK_EXEC_BROKER_URL ?= http://cak-exec-broker:8077
 export CAK_NETWORK_DENY CAK_NETWORK_ALLOW
+# Carpetas del servidor con código (ver dev.env): CAK_SOURCE_FOLDER_ROOTS (raíces permitidas) y
+# CAK_SOURCE_FOLDER_EXCLUDE (nombres que se omiten). CAK_PLATFORM_DIRECTORIES agrega directorios
+# de la plataforma que una raíz no puede ser ni contener.
+export CAK_SOURCE_FOLDER_ROOTS CAK_SOURCE_FOLDER_EXCLUDE CAK_PLATFORM_DIRECTORIES
 run-core: broker-token
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -178,6 +211,7 @@ run-core: broker-token
 		-e CAK_SOURCE_MAX_FILES -e CAK_SOURCE_MAX_FILE_BYTES -e CAK_SOURCE_MAX_TOTAL_BYTES \
 		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) --env-file $(BROKER_TOKEN_FILE) \
 		-e CAK_NETWORK_DENY -e CAK_NETWORK_ALLOW -e CAK_NETWORK_PLATFORM_HOSTS -e CAK_NETWORK_DENY_OWN_NETWORKS \
+		-e CAK_SOURCE_FOLDER_ROOTS -e CAK_SOURCE_FOLDER_EXCLUDE -e CAK_PLATFORM_DIRECTORIES \
 		-e CAK_SOURCE_MAX_DOWNLOAD_BYTES -e CAK_SOURCE_DB_CONNECT_TIMEOUT_MS -e CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS -e CAK_SOURCE_DB_CATALOG_TIMEOUT_MS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'

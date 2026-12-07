@@ -311,6 +311,9 @@ services:
       - ../codealkimia:/workspace
       - ./node-cache:/cache
       - ./openbao/tls/openbao.crt:/etc/cak/openbao-ca.crt:ro
+      # Código que el core lee como «Carpeta del servidor» (CAK_SOURCE_FOLDER_ROOTS en dev.env):
+      # el repositorio de las aplicaciones de referencia, en solo lectura. El core nunca escribe ahí.
+      - ${CAK_SOURCE_FOLDERS_HOST_DIR:-../../codealkimia-reference-apps}:/sources/reference-apps:ro
     command: ["tail", "-f", "/dev/null"]
     restart: unless-stopped
     networks:
@@ -405,6 +408,73 @@ services:
       - images
     network_mode: none
 
+  # ---------------------------------------------------------------------------
+  # Motores de base de datos que hacen de BASE DEL ORIGEN (profile `source-db`).
+  # No son servicios de la plataforma: son el doble de la base de un sistema a
+  # migrar, contra el que se prueban de verdad los adaptadores de DBMS del
+  # producto (introspección, prueba de acceso, lector de filas). No arrancan con
+  # `make up`; se levantan con `make source-db-up` y se bajan con
+  # `make source-db-down`.
+  #
+  # Dos caminos de acceso, a propósito distintos:
+  #   - las pruebas de integración entran por nombre de servicio en cak-network
+  #     (sqlserver:1433, mysql:3306), con la cuenta administradora, y crean y
+  #     borran sus propias bases;
+  #   - el producto entra como a cualquier origen: por el puerto publicado en el
+  #     host (banda 1xxxx). Esos puertos NO van en CAK_NETWORK_DENY, porque no
+  #     son servicios de la plataforma; por nombre de servicio la política los
+  #     niega igual (red propia del proceso).
+  # ---------------------------------------------------------------------------
+
+  # SQL Server 2022, edición Developer (gratuita para desarrollo y pruebas).
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04
+    container_name: cak-sqlserver
+    profiles:
+      - source-db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQLSERVER_SA_PASSWORD:-Cak.Dev.Passw0rd}   # solo dev — nunca una credencial real
+    ports:
+      - "${CAK_SQLSERVER_PORT:-11433}:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -l 3 -Q 'SELECT 1' > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - cak-network
+
+  # MySQL 8.0.
+  mysql:
+    image: mysql:8.0.42
+    container_name: cak-mysql
+    profiles:
+      - source-db
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}   # solo dev — nunca una credencial real
+    ports:
+      - "${CAK_MYSQL_PORT:-13306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - cak-network
+
 # -----------------------------------------------------------------------------
 # Volúmenes nombrados — persisten entre down y up; se borran solo con
 # ./scripts/dev-down.sh --wipe
@@ -421,6 +491,10 @@ volumes:
   alertmanager_data:
     driver: local
   grafana_data:
+    driver: local
+  sqlserver_data:
+    driver: local
+  mysql_data:
     driver: local
 
 networks:

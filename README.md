@@ -24,7 +24,7 @@ docker-codealkimia/
 ├── prometheus/            # prometheus.yml (scrape) + alert-rules.yml (alertas)
 ├── alertmanager/          # ruteo de alertas (email → Mailpit en dev)
 ├── grafana/               # provisioning (datasource + dashboards) y tableros JSON
-└── spikes/                # experimentos con evidencia reproducible (seaweedfs/)
+└── spikes/                # experimentos con evidencia reproducible (seaweedfs/, sqlserver-origin/, …)
 ```
 
 ## Servicios
@@ -55,6 +55,40 @@ make down-wipe   # apaga y borra volúmenes
 ```
 
 Tras `make up`, los secretos de desarrollo de OpenBao quedan en `openbao/.secrets/` (gitignored): `init.json` (unseal key + root token) y `cak-core.env` (AppRole de la aplicación).
+
+## Bases de datos de origen para pruebas (profile `source-db`)
+
+El producto lee la base del sistema origen por un adaptador de cada motor. Para verificar esos adaptadores contra servidores reales, el profile opcional `source-db` levanta dos motores de desarrollo. No forman parte de `make up`: se levantan solo cuando hacen falta.
+
+| Servicio | Imagen | Puerto publicado | Nombre en `cak-network` | Rol |
+|---|---|---|---|---|
+| sqlserver | mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04 (edición Developer) | `CAK_SQLSERVER_PORT` (11433) | `sqlserver:1433` | SQL Server como base de un origen |
+| mysql | mysql:8.0.42 | `CAK_MYSQL_PORT` (13306) | `mysql:3306` | MySQL como base de un origen |
+
+```bash
+make source-db-up     # levanta SQL Server y MySQL y espera a que estén sanos
+make source-db-ps     # estado de los dos servicios
+make source-db-down   # los detiene; los datos quedan en sus volúmenes
+```
+
+Las credenciales (`SQLSERVER_SA_PASSWORD`, `MYSQL_ROOT_PASSWORD` en `dev.env`) son de desarrollo; ninguna es un secreto real. La edición Developer de SQL Server es gratuita para desarrollo y pruebas y no admite uso productivo.
+
+No hay un target que borre los datos de estos motores. Para descartarlos, con los servicios detenidos, se eliminan sus volúmenes a mano: `docker-codealkimia_sqlserver_data` y `docker-codealkimia_mysql_data`.
+
+**Pruebas de integración.** `make test` y `make check` pasan a las pruebas del core las variables `CAK_TEST_MSSQL_ADMIN_URL` y `CAK_TEST_MYSQL_ADMIN_URL`, que apuntan a estos servidores por nombre de servicio. Antes de correr, la suite comprueba si cada servidor responde: si responde, las pruebas en vivo de ese motor corren (crean y eliminan sus propias bases `cak_it_*`); si no, se omiten y el motivo queda escrito en la salida (`[integration skipped] SQL Server, live: …`) y en el nombre de cada bloque omitido.
+
+**Verificación desde el producto.** `spikes/sqlserver-origin/` contiene la verificación de punta a punta de SQL Server como base del origen, hecha por la API del producto:
+
+```bash
+make source-db-up
+spikes/sqlserver-origin/seed.sh                      # base cak_origen_prueba y cuentas de solo lectura
+CAK_PASSWORD=… spikes/sqlserver-origin/run.sh        # proyecto de prueba, acceso, prueba de acceso, ingesta, modelo de datos
+CAK_PASSWORD=… spikes/sqlserver-origin/shots.sh      # capturas de «Modelo de datos» en spikes/sqlserver-origin/shots/
+```
+
+El esquema sembrado es el de las pruebas de integración (`codealkimia/core/test/fixtures/sqlserver-origin/schema.sql`); no pertenece a ninguna aplicación de referencia.
+
+**Política de red.** El producto rechaza como destino de un origen las redes de la propia plataforma. Por eso un proyecto no puede declarar estos motores por su nombre de servicio (`sqlserver:1433` se rechaza con `network.destination_denied`): los declara como lo haría con el servidor de un cliente, por la dirección del host y el puerto publicado (por ejemplo `172.23.0.166:11433`). Esos puertos no figuran en `CAK_NETWORK_DENY` y no hace falta ninguna excepción en `CAK_NETWORK_ALLOW` ni en la lista de la organización; la política que protege a los servicios de la plataforma queda como estaba. Las pruebas de integración, que no pasan por la política del producto, sí usan el nombre de servicio.
 
 ## Convenciones
 
