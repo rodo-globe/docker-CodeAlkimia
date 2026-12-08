@@ -340,26 +340,91 @@ services:
     working_dir: /workspace
     environment:
       CAK_EXEC_BROKER_PORT: "8077"
-      # Host donde quedan publicados los puertos de las apps destino, para la URL
-      # que el broker devuelve (alcanzable por el humano Y por el motor que las
-      # maneja en V3). En dev-escritorio = IP de Mac Pro; parametrizable por .env.
-      CAK_APP_PUBLISH_HOST: ${CAK_APP_PUBLISH_HOST:-172.23.0.166}
+      # Dónde se publican los puertos de las apps desplegadas: UNA dirección del
+      # host, nunca todas sus interfaces (la app no tiene autenticación propia; el
+      # navegador llega a ella solo a través del core, que autoriza cada pedido).
+      #   - una IP (vacío en el producto = 127.0.0.1: solo el propio host);
+      #   - `network:<red de Docker>`: la dirección del host en esa red (su
+      #     gateway), que es donde lo alcanza un core que corre en un contenedor
+      #     de esa red. Es el valor de desarrollo: el core corre en cak-node.
+      # CAK_APP_PUBLISH_HOST es el host que el broker le informa al core cuando no
+      # es la propia dirección de publicación (vacío = esa dirección). El core
+      # acepta el destino solo si figura en su CAK_APP_UPSTREAM_HOSTS (ver dev.env).
+      CAK_APP_PUBLISH_BIND: ${CAK_APP_PUBLISH_BIND:-network:cak-network}
+      CAK_APP_PUBLISH_HOST: ${CAK_APP_PUBLISH_HOST:-}
+      # Vida de un despliegue (ms): el broker lo elimina solo al vencer, pase lo que
+      # pase con quien lo pidió. Vacío = 24 h por defecto y 7 días como máximo.
+      CAK_APP_DEFAULT_LIFETIME_MS: ${CAK_APP_DEFAULT_LIFETIME_MS:-}
+      CAK_APP_MAX_LIFETIME_MS: ${CAK_APP_MAX_LIFETIME_MS:-}
       # Destinos de red que un runner no alcanza aunque el pedido los traiga
       # (segunda barrera; la primera es la política del core). Ver dev.env.
+      # Además de CAK_NETWORK_DENY, el broker niega por sí mismo las redes de
+      # Docker de este host y todo rango privado que no figure en
+      # CAK_NETWORK_PRIVATE_ALLOW (direcciones o rangos, con puerto opcional).
+      # CAK_NETWORK_ALLOW es la excepción explícita a todo lo anterior.
       CAK_NETWORK_DENY: ${CAK_NETWORK_DENY:-}
       CAK_NETWORK_ALLOW: ${CAK_NETWORK_ALLOW:-}
+      CAK_NETWORK_PRIVATE_ALLOW: ${CAK_NETWORK_PRIVATE_ALLOW:-}
+      # Cuántos trabajos de sandbox y cuántas operaciones sobre bases de trabajo
+      # atiende a la vez (vacío = 16 y 4); el resto espera su turno un tiempo
+      # acotado y luego recibe 429.
+      CAK_SANDBOX_MAX_CONCURRENT: ${CAK_SANDBOX_MAX_CONCURRENT:-}
+      CAK_WORKDB_MAX_CONCURRENT: ${CAK_WORKDB_MAX_CONCURRENT:-}
+      # Disco que puede ocupar un sidecar (capa escribible + volúmenes de datos),
+      # en MB (vacío = 4096): el broker lo mide cada dos minutos y baja el
+      # despliegue que lo excede.
+      CAK_SIDECAR_MAX_DISK_MB: ${CAK_SIDECAR_MAX_DISK_MB:-}
       # Topes del intercambio de archivos con un runner (POST /sandbox/exchange), en
       # bytes. Vacío = los del producto (256 MiB de entrada, 512 MiB de salida).
       CAK_SANDBOX_MAX_INPUT_BYTES: ${CAK_SANDBOX_MAX_INPUT_BYTES:-}
       CAK_SANDBOX_MAX_OUTPUT_BYTES: ${CAK_SANDBOX_MAX_OUTPUT_BYTES:-}
+      # Lista cerrada de imágenes que el broker acepta ejecutar (sandbox, build
+      # fuera de línea e imagen de ejecución de un despliegue). CAK_SANDBOX_IMAGES
+      # REEMPLAZA la lista del producto (vacío = la del producto: runners propios
+      # e imágenes públicas de validación); CAK_SANDBOX_IMAGES_EXTRA AGREGA: por
+      # defecto, las imágenes de build y de ejecución de los stacks destino.
+      CAK_SANDBOX_IMAGES: ${CAK_SANDBOX_IMAGES:-}
+      CAK_SANDBOX_IMAGES_EXTRA: ${CAK_SANDBOX_IMAGES_EXTRA:-cak-build-react-spring-boot:1,cak-run-react-spring-boot:1,cak-build-angular-node:1,cak-run-angular-node:1}
+      # Topes del build fuera de línea (POST /build/run). Vacío = los del producto
+      # (60 min, 8192 MB de memoria, 4 CPU, 8192 MB de disco de trabajo, 256 MiB de
+      # entrada, 512 MiB de salida, 100000 entradas, 2 builds a la vez).
+      CAK_BUILD_MAX_TIMEOUT_MS: ${CAK_BUILD_MAX_TIMEOUT_MS:-}
+      CAK_BUILD_MAX_MEMORY_MB: ${CAK_BUILD_MAX_MEMORY_MB:-}
+      CAK_BUILD_MAX_CPUS: ${CAK_BUILD_MAX_CPUS:-}
+      CAK_BUILD_MAX_SCRATCH_MB: ${CAK_BUILD_MAX_SCRATCH_MB:-}
+      CAK_BUILD_MAX_INPUT_BYTES: ${CAK_BUILD_MAX_INPUT_BYTES:-}
+      CAK_BUILD_MAX_OUTPUT_BYTES: ${CAK_BUILD_MAX_OUTPUT_BYTES:-}
+      CAK_BUILD_MAX_ENTRIES: ${CAK_BUILD_MAX_ENTRIES:-}
+      CAK_BUILD_MAX_CONCURRENT: ${CAK_BUILD_MAX_CONCURRENT:-}
+      # Tope de entradas (archivos y carpetas) del disco de trabajo de un build o de
+      # una operación de git (vacío = 500000). El broker mide tamaño y entradas
+      # desde fuera y falla cerrado: lo que no puede medir cuenta como excedido.
+      # CAK_SCRATCH_VOLUME_QUOTA=1 agrega el tope del kernel al crear el volumen
+      # (`--opt size=`): solo donde /var/lib/docker está en XFS con cuota de
+      # proyecto (pquota); en otro sistema de archivos la creación del volumen falla.
+      CAK_BUILD_MAX_SCRATCH_INODES: ${CAK_BUILD_MAX_SCRATCH_INODES:-}
+      CAK_SCRATCH_VOLUME_QUOTA: ${CAK_SCRATCH_VOLUME_QUOTA:-}
+      # Banda de puertos del host para las apps desplegadas (vacío = la del
+      # producto) y tope del contenido de un despliegue (vacío = 512 MiB).
+      CAK_APP_PORT_MIN: ${CAK_APP_PORT_MIN:-}
+      CAK_APP_PORT_MAX: ${CAK_APP_PORT_MAX:-}
+      CAK_APP_MAX_BUNDLE_BYTES: ${CAK_APP_MAX_BUNDLE_BYTES:-}
+      # Runner de git (POST /git/run): su imagen (vacío = cak-runner-git:1,
+      # `make runner-git-image`), tope del árbol que publica o lee (vacío = 256 MiB)
+      # y del disco de trabajo de una operación (vacío = 2048 MB).
+      CAK_GIT_RUNNER_IMAGE: ${CAK_GIT_RUNNER_IMAGE:-}
+      CAK_GIT_MAX_TREE_BYTES: ${CAK_GIT_MAX_TREE_BYTES:-}
+      CAK_GIT_MAX_WORK_MB: ${CAK_GIT_MAX_WORK_MB:-}
     # CAK_EXEC_BROKER_TOKEN: secreto compartido de la instalación. Sin él el broker
     # rechaza todo pedido (503); con él exige `Authorization: Bearer`. Lo genera
     # `make broker-token` (dev-up.sh lo hace al levantar el entorno).
     env_file:
       - path: ./openbao/.secrets/exec-broker.env
         required: false
+    # El código del producto se monta de solo lectura: el broker solo ejecuta su
+    # `dist`; nada de lo que atiende puede reescribir el repositorio.
     volumes:
-      - ../codealkimia:/workspace
+      - ../codealkimia:/workspace:ro
       - /var/run/docker.sock:/var/run/docker.sock   # ÚNICO montaje del socket — aislado al broker
     command: ["node", "/workspace/exec-broker/dist/main.js"]
     healthcheck:

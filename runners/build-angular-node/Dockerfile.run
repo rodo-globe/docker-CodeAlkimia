@@ -1,0 +1,12 @@
+# cak-run-angular-node:1 — runtime image of the destination stack
+# Angular + Node (PLAN 6.2/6.4, design S1). Minimal: Node 26 on Alpine and an
+# unprivileged user. It receives the bundle of the offline build (backend
+# dist, production node_modules and migrations; frontend dist) under /app;
+# the broker never runs `docker build` over generated code.
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
+RUN mkdir -p /app && chown 65534:65534 /app
+USER 65534:65534
+WORKDIR /app/backend
+ENV NODE_ENV=production
+EXPOSE 8080
+CMD ["node", "/app/backend/dist/main.js"]

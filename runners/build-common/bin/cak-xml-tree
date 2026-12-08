@@ -1,0 +1,124 @@
+#!/usr/bin/env -S java -XX:TieredStopAtLevel=1 -Xshare:auto --source 25
+// cak-xml-tree <file>... — prints each XML document as a JSON tree, read with
+// the XML parser of the JDK (no regular expressions over the text), for the
+// checks of cak-verify-dependencies over Maven build files (PLAN 6.2,
+// design S1). Only in the build images that carry a JDK.
+//
+// The parser is strict: no DOCTYPE (so no entity of any kind beyond the five
+// predefined ones and character references), no external resource, no
+// XInclude. Names are kept as written (not namespace-aware), the way Maven
+// reads a POM: `x:repositories` is not `repositories`.
+//
+// Output: a JSON array, one element per file:
+//   {"name": "...", "attributes": {...}, "text": "<direct text, trimmed>", "children": [...]}
+// Exit 0: read. Exit 1: a file is not well-formed or not allowed XML. Exit 2: wrong use.
+
+import java.io.File;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Attr;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.xml.sax.ErrorHandler;
+import org.xml.sax.SAXParseException;
+
+public class CakXmlTree {
+  public static void main(String[] args) {
+    if (args.length == 0) {
+      System.err.println("CAK_USAGE cak-xml-tree <file>...");
+      System.exit(2);
+    }
+    StringBuilder out = new StringBuilder("[");
+    String current = "";
+    try {
+      DocumentBuilder builder = strictBuilder();
+      for (int i = 0; i < args.length; i++) {
+        current = args[i];
+        if (i > 0) out.append(',');
+        element(builder.parse(new File(args[i])).getDocumentElement(), out);
+      }
+    } catch (Exception e) {
+      System.err.println("CAK_XML_INVALID " + current + ": " + e.getMessage());
+      System.exit(1);
+    }
+    out.append(']');
+    System.out.print(out);
+  }
+
+  static DocumentBuilder strictBuilder() throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    factory.setNamespaceAware(false);
+    factory.setValidating(false);
+    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+    factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+    factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+    factory.setXIncludeAware(false);
+    factory.setExpandEntityReferences(false);
+    factory.setCoalescing(true);
+    factory.setIgnoringComments(true);
+    DocumentBuilder builder = factory.newDocumentBuilder();
+    builder.setErrorHandler(new ErrorHandler() {
+      public void warning(SAXParseException e) {}
+      public void error(SAXParseException e) throws SAXParseException { throw e; }
+      public void fatalError(SAXParseException e) throws SAXParseException { throw e; }
+    });
+    return builder;
+  }
+
+  static void element(Element e, StringBuilder out) {
+    out.append("{\"name\":");
+    string(e.getTagName(), out);
+    out.append(",\"attributes\":{");
+    NamedNodeMap attributes = e.getAttributes();
+    for (int i = 0; i < attributes.getLength(); i++) {
+      Attr a = (Attr) attributes.item(i);
+      if (i > 0) out.append(',');
+      string(a.getName(), out);
+      out.append(':');
+      string(a.getValue(), out);
+    }
+    out.append("},\"children\":[");
+    StringBuilder text = new StringBuilder();
+    boolean first = true;
+    for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+      switch (n.getNodeType()) {
+        case Node.ELEMENT_NODE -> {
+          if (!first) out.append(',');
+          first = false;
+          element((Element) n, out);
+        }
+        case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> text.append(n.getNodeValue());
+        case Node.ENTITY_REFERENCE_NODE -> throw new IllegalStateException("entity reference " + n.getNodeName());
+        default -> {}
+      }
+    }
+    out.append("],\"text\":");
+    string(text.toString().strip(), out);
+    out.append('}');
+  }
+
+  static void string(String s, StringBuilder out) {
+    out.append('"');
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      switch (c) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        case '\r' -> out.append("\\r");
+        case '\t' -> out.append("\\t");
+        default -> {
+          if (c < 0x20 || c == 0x2028 || c == 0x2029) out.append(String.format("\\u%04x", (int) c));
+          else out.append(c);
+        }
+      }
+    }
+    out.append('"');
+  }
+}

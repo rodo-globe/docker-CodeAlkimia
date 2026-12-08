@@ -1,0 +1,9 @@
+; Fixed npm user configuration of the build images (/opt/cak/npm/npmrc), named by
+; NPM_CONFIG_USERCONFIG: the .npmrc of the home of a build is never read (the
+; global one is /opt/cak/npm/global-npmrc, by NPM_CONFIG_GLOBALCONFIG). Installs
+; run with --ignore-scripts (no install script of any package or of the project
+; runs); the explicit `npm run <script>` of the stack still runs its script.
+ignore-scripts=true
+update-notifier=false
+fund=false
+audit=false

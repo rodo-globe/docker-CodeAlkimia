@@ -1,0 +1,70 @@
+# syntax=docker/dockerfile:1.7
+#
+# cak-build-angular-node:1 — build image of the destination stack
+# Angular + Node (PLAN 6.2, design S1). It carries Node 26 and the
+# dependencies of the stack manifest BAKED IN, so a project of the stack
+# compiles and runs its tests WITHOUT network inside the sandbox of the
+# execution broker (read-only root, user 65534, no capabilities,
+# --network none): npm installs from the read-only cache /opt/cak/npm-cache
+# with the lockfile of each module VERSIONED in this repository
+# (runners/build-angular-node/locks, regenerated on purpose with
+# `make stack-lock-angular-node`), `npm ci --offline --ignore-scripts`, with
+# the fixed /opt/cak/npm/npmrc as user and global configuration;
+# cak-verify-dependencies refuses a package.json that declares a dependency
+# outside the manifest, overrides, workspaces or install scripts, and tool
+# configuration of the project (exit 3, dependency-not-allowed).
+#
+# Build context: the export of the stack declarations (`make stack-export`):
+# manifest/ (allowed.json, backend/ and frontend/ package.json), locks/
+# (versioned lockfiles), warmup/<dbms>/ (the scaffold of a project per
+# database engine), bin/ and etc/ (build-common). Base image pinned by digest.
+
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+
+# The same tool environment the stack declares for its commands (build-runtime-kit.ts).
+ENV PATH=/opt/cak/bin:$PATH \
+    CI=true \
+    HOME=/tmp/cak-home \
+    NG_CLI_ANALYTICS=false \
+    NPM_CONFIG_USERCONFIG=/opt/cak/npm/npmrc \
+    NPM_CONFIG_GLOBALCONFIG=/opt/cak/npm/global-npmrc \
+    NPM_CONFIG_IGNORE_SCRIPTS=true \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false
+
+COPY bin/ /opt/cak/bin/
+COPY etc/npm/ /opt/cak/npm/
+COPY manifest/ /opt/cak/manifest/
+COPY locks/ /opt/cak/manifest/
+COPY warmup/ /opt/cak/warmup/
+RUN chmod 0755 /opt/cak/bin/* \
+ && cak-verify-dependencies --check-lockfile backend && cak-verify-dependencies --check-lockfile frontend
+
+# 1. Each module, installed once WITH network from its versioned lockfile (no
+#    install script runs): fills the npm cache.
+RUN set -e; mkdir -p "$HOME"; for module in backend frontend; do \
+      cd /opt/cak/warmup/postgresql/$module \
+      && cak-verify-dependencies $module && cak-lockfile $module \
+      && npm ci --ignore-scripts --cache /opt/cak/npm-cache --no-audit --no-fund \
+      && rm -rf node_modules; \
+    done
+
+# 2. Every warm-up project (one per database engine) built and tested WITHOUT
+#    network with the commands the stack declares (the cache is complete after step 1).
+RUN --network=none set -e; for project in /opt/cak/warmup/*; do \
+      echo "== offline $(basename "$project")"; \
+      rm -rf "$HOME"; mkdir -p "$HOME"; \
+      for module in backend frontend; do \
+        (cd "$project/$module" && cak-verify-dependencies $module && cak-lockfile $module \
+          && npm ci --offline --ignore-scripts --no-audit --no-fund --cache /opt/cak/npm-cache && npm run build && npm test); \
+      done; \
+      (cd "$project/backend" && npm prune --omit=dev --offline --ignore-scripts --no-audit --no-fund --cache /opt/cak/npm-cache); \
+    done \
+ && rm -rf /opt/cak/warmup /root/.npm /tmp/cak-home \
+ && chmod -R a+rX /opt/cak \
+ && mkdir -p /work /out \
+ && chown 65534:65534 /work /out
+
+USER 65534:65534
+WORKDIR /work

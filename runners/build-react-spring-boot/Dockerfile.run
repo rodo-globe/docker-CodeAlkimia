@@ -1,0 +1,11 @@
+# cak-run-react-spring-boot:1 — runtime image of the destination stack
+# React + Spring Boot (PLAN 6.2/6.4, design S1). Minimal: a JRE 25 on Alpine
+# and an unprivileged user. It receives the bundle of the offline build
+# (backend/target/app.jar, which also serves the front end) under /app; the
+# broker never runs `docker build` over generated code.
+FROM eclipse-temurin:25.0.5.1_2-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
+RUN mkdir -p /app && chown 65534:65534 /app
+USER 65534:65534
+WORKDIR /app
+EXPOSE 8080
+CMD ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/backend/target/app.jar"]

@@ -195,6 +195,10 @@ export CAK_NETWORK_DENY CAK_NETWORK_ALLOW
 # CAK_SOURCE_FOLDER_EXCLUDE (nombres que se omiten). CAK_PLATFORM_DIRECTORIES agrega directorios
 # de la plataforma que una raíz no puede ser ni contener.
 export CAK_SOURCE_FOLDER_ROOTS CAK_SOURCE_FOLDER_EXCLUDE CAK_PLATFORM_DIRECTORIES
+# Aplicaciones desplegadas (CAK_APP_UPSTREAM_HOSTS: hosts por los que el core acepta alcanzar una
+# aplicación desplegada), administración de la plataforma (CAK_PLATFORM_TENANT, CAK_PLATFORM_ADMINS)
+# y raíces de entrega a carpeta (CAK_TARGET_FOLDER_ROOTS). Ver dev.env.
+export CAK_APP_UPSTREAM_HOSTS CAK_PLATFORM_TENANT CAK_PLATFORM_ADMINS CAK_TARGET_FOLDER_ROOTS
 run-core: broker-token
 	@docker exec -d -u $(shell id -u):$(shell id -g) -e HOME=/tmp \
 		-e CAK_DATABASE_URL=postgresql://cak_app:app_password@postgres:5432/codealkimia \
@@ -212,6 +216,7 @@ run-core: broker-token
 		-e CAK_EXEC_BROKER_URL=$(CAK_EXEC_BROKER_URL) --env-file $(BROKER_TOKEN_FILE) \
 		-e CAK_NETWORK_DENY -e CAK_NETWORK_ALLOW -e CAK_NETWORK_PLATFORM_HOSTS -e CAK_NETWORK_DENY_OWN_NETWORKS \
 		-e CAK_SOURCE_FOLDER_ROOTS -e CAK_SOURCE_FOLDER_EXCLUDE -e CAK_PLATFORM_DIRECTORIES \
+		-e CAK_APP_UPSTREAM_HOSTS -e CAK_PLATFORM_TENANT -e CAK_PLATFORM_ADMINS -e CAK_TARGET_FOLDER_ROOTS \
 		-e CAK_SOURCE_MAX_DOWNLOAD_BYTES -e CAK_SOURCE_DB_CONNECT_TIMEOUT_MS -e CAK_SOURCE_DB_STATEMENT_TIMEOUT_MS -e CAK_SOURCE_DB_CATALOG_TIMEOUT_MS \
 		$(LICENSE_DEV_ENV) \
 		cak-node sh -c 'cd core && node dist/main.js'
@@ -549,3 +554,114 @@ gen-migrated-docs:
 
 shell-node:
 	@docker exec -it -u $(shell id -u):$(shell id -g) -e HOME=/tmp cak-node bash
+
+# -----------------------------------------------------------------------------
+# Stacks de destino (fase 6, tarea 6.2): imágenes de build y de ejecución
+# -----------------------------------------------------------------------------
+# `stack-export` vuelca desde el core las declaraciones de cada stack (manifiesto
+# de dependencias, proyectos de precalentamiento por motor de base, andamiaje vacío
+# y stack.json) en codealkimia/dist/target-stacks (ignorado por git), y les suma
+# los ayudantes y la configuración fija de herramientas (runners/build-common/bin,
+# runners/build-common/etc) y los lockfiles versionados del stack
+# (runners/build-<stack>/locks). Las imágenes de build hornean el manifiesto
+# (dependencias Maven/npm, lockfiles, línea base del modelo efectivo de Maven) para
+# compilar y probar SIN red dentro del sandbox; las de ejecución son mínimas y
+# reciben el resultado del build. Las imágenes base van fijadas por digest.
+# `stack-smoke-<stack>` compila y prueba el andamiaje vacío con `--network none` y
+# lo arranca con la imagen de ejecución contra una PostgreSQL de prueba
+# (contenedores y red propios, eliminados al terminar).
+#
+# `stack-lock-<stack>` regenera los lockfiles versionados a partir del manifiesto
+# exportado (con red, sin scripts de instalación, con el Node de la imagen de
+# build). Es una acción deliberada: se corre cuando cambia el manifiesto, se
+# revisa el diff y se versiona; la construcción de la imagen falla mientras el
+# lockfile no corresponda al package.json del manifiesto.
+#
+# `stack-verify-test` prueba el verificador de dependencias contra las imágenes
+# de build con la postura del sandbox (casos aceptados y rechazados, y que la
+# configuración de herramientas del proyecto no tenga efecto).
+STACKS_EXPORT := ../codealkimia/dist/target-stacks
+
+.PHONY: stack-export stack-build-image-react-spring-boot stack-run-image-react-spring-boot \
+	stack-build-image-angular-node stack-run-image-angular-node stack-smoke-react-spring-boot stack-smoke-angular-node \
+	stack-lock-react-spring-boot stack-lock-angular-node stack-verify-test
+stack-export:
+	@docker exec -u $(shell id -u):$(shell id -g) -e HOME=/tmp -e CI=1 -e CAK_STACK_EXPORT_DIR=/workspace/dist/target-stacks \
+		cak-node sh -c 'cd core && pnpm exec vitest run test/target-stack-export.spec.ts'
+	@for s in react-spring-boot angular-node; do ctx=$(STACKS_EXPORT)/$$s/build-context; \
+		rm -rf $$ctx/bin $$ctx/etc $$ctx/locks; \
+		cp -r runners/build-common/bin $$ctx/bin; cp -r runners/build-common/etc $$ctx/etc; \
+		cp -r runners/build-$$s/locks $$ctx/locks; done
+
+stack-build-image-react-spring-boot: stack-export
+	@docker build -t cak-build-react-spring-boot:1 -f runners/build-react-spring-boot/Dockerfile.build $(STACKS_EXPORT)/react-spring-boot/build-context
+
+stack-run-image-react-spring-boot:
+	@docker build -t cak-run-react-spring-boot:1 -f runners/build-react-spring-boot/Dockerfile.run runners/build-react-spring-boot
+
+stack-build-image-angular-node: stack-export
+	@docker build -t cak-build-angular-node:1 -f runners/build-angular-node/Dockerfile.build $(STACKS_EXPORT)/angular-node/build-context
+
+stack-run-image-angular-node:
+	@docker build -t cak-run-angular-node:1 -f runners/build-angular-node/Dockerfile.run runners/build-angular-node
+
+stack-smoke-react-spring-boot:
+	@bash runners/build-common/stack-smoke.sh $(STACKS_EXPORT) react-spring-boot
+
+stack-smoke-angular-node:
+	@bash runners/build-common/stack-smoke.sh $(STACKS_EXPORT) angular-node
+
+stack-lock-react-spring-boot: stack-export
+	@bash runners/build-common/stack-lock.sh $(STACKS_EXPORT) react-spring-boot
+
+stack-lock-angular-node: stack-export
+	@bash runners/build-common/stack-lock.sh $(STACKS_EXPORT) angular-node
+
+stack-verify-test:
+	@python3 runners/build-common/test/verify-dependencies-test.py $(STACKS_EXPORT)
+
+# -----------------------------------------------------------------------------
+# Frontera de ejecución de la fase 6 (código generado): build fuera de línea,
+# despliegue sin `docker build`, base de trabajo y runner de git.
+#
+# `runner-git-image` construye la imagen del runner de git (cak-runner-git:1)
+# que el broker arranca por operación sobre el repositorio de un proyecto; su
+# contexto es el directorio de runners del producto (comparte el proxy de egreso
+# del runner del origen). Hace falta una vez antes de usar un repositorio, y
+# otra vez cuando cambia el runner.
+#
+# `frontier-live-test` prueba la frontera contra Docker real con una instancia
+# PROPIA del broker (otro nombre, puerto 18177, banda 18300-18319, token
+# generado en el momento fuera del repositorio), un servidor git de prueba e
+# imágenes de build de prueba; no toca el broker ni las imágenes del entorno de
+# desarrollo y elimina todo al terminar. `frontier-live-up` / `-run` / `-down`
+# son sus tres pasos por separado, para iterar.
+#
+# `broker-images-pull` trae las imágenes de terceros que el broker ejecuta (el
+# proxy de publicación y los sidecars de la lista del producto). El broker
+# arranca todo contenedor con `--pull never`: nunca descarga una imagen por su
+# cuenta, así que una imagen que no está en el host hace fallar el pedido en vez
+# de traer lo que la etiqueta apunte ese día. Qué versión queda detrás de cada
+# etiqueta es decisión de la instalación: se trae con este objetivo (o desde un
+# registro propio, fijada por digest) y se actualiza de forma deliberada.
+# BROKER_THIRD_PARTY_IMAGES acota la lista a lo que la instalación usa.
+BROKER_THIRD_PARTY_IMAGES ?= alpine/socat:1.8.0.1 postgres:16 postgres:17 mysql:8.4 valkey/valkey:8 rabbitmq:4 axllent/mailpit:v1.21 wiremock/wiremock:3.9.2
+.PHONY: runner-git-image broker-images-pull frontier-live-test frontier-live-up frontier-live-run frontier-live-down
+runner-git-image:
+	@docker build -t cak-runner-git:1 -f runners/git/Dockerfile ../codealkimia/exec-broker/runners
+
+broker-images-pull:
+	@for image in $(BROKER_THIRD_PARTY_IMAGES); do echo "→ $$image"; docker pull -q "$$image" || exit 1; done
+	@docker image inspect --format '{{index .RepoTags 0}}  {{index .RepoDigests 0}}' $(BROKER_THIRD_PARTY_IMAGES)
+
+frontier-live-test:
+	@bash runners/frontier-live/frontier-live.sh all
+
+frontier-live-up:
+	@bash runners/frontier-live/frontier-live.sh up
+
+frontier-live-run:
+	@bash runners/frontier-live/frontier-live.sh test
+
+frontier-live-down:
+	@bash runners/frontier-live/frontier-live.sh down

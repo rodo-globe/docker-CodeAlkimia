@@ -1,0 +1,16 @@
+#!/bin/sh
+# Places the lockfile the build image baked for an npm module of the stack
+# (the one its cache was filled with) in the current folder, so
+# `npm ci --offline` installs exactly the baked dependencies.
+# Exit 4: the image has no lockfile for the module (typed cause lockfile-missing).
+set -eu
+module="${1:?usage: cak-lockfile <module>}"
+lock="/opt/cak/manifest/${module}/package-lock.json"
+if [ ! -f "$lock" ]; then
+  echo "CAK_LOCKFILE_MISSING no baked lockfile for the module ${module}" >&2
+  exit 4
+fi
+# Whatever the project left there (a file, a link to another file) is replaced, never written through.
+rm -f ./package-lock.json
+cp "$lock" ./package-lock.json
+echo "lockfile of ${module} placed"

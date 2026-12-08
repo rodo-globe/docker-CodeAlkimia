@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fixed Maven settings of the build images of the stacks (/opt/cak/maven/settings.xml),
+  passed as user AND global settings (-s, -gs) to every Maven command of a build: the
+  settings.xml of a project or of its home (~/.m2) is never read. No mirror, server or
+  profile: inside the sandbox Maven runs offline over the baked repository.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <interactiveMode>false</interactiveMode>
+</settings>

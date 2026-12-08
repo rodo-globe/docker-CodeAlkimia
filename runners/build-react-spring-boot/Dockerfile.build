@@ -1,0 +1,112 @@
+# syntax=docker/dockerfile:1.7
+#
+# cak-build-react-spring-boot:1 — build image of the destination stack
+# React + Spring Boot (PLAN 6.2, design S1). It carries the toolchain (JDK 25,
+# Maven 3.10, Node 26) and the dependencies of the stack manifest BAKED IN, so
+# a project of the stack compiles and runs its tests WITHOUT network inside
+# the sandbox of the execution broker (read-only root, user 65534, no
+# capabilities, --network none):
+#   - Maven resolves from /opt/cak/m2/repository, used as a read-only tail
+#     repository (-Dmaven.repo.local.tail) behind a local head in /tmp, always
+#     with `-f pom.xml` and the fixed settings and toolchains of /opt/cak/maven;
+#     MAVEN_BASEDIR (an empty folder) keeps .mvn/ of the project without effect
+#     and MAVEN_SKIP_RC keeps ~/.mavenrc without effect;
+#   - npm installs from the read-only cache /opt/cak/npm-cache with the
+#     lockfile VERSIONED in this repository (runners/build-react-spring-boot/
+#     locks, regenerated on purpose with `make stack-lock-react-spring-boot`),
+#     `npm ci --offline --ignore-scripts`, with the fixed /opt/cak/npm/npmrc as
+#     user and global configuration;
+#   - cak-verify-dependencies refuses (exit 3, dependency-not-allowed) a build
+#     whose EFFECTIVE Maven model leaves the manifest and the baseline baked
+#     here from the scaffold (/opt/cak/manifest/backend/maven-baseline.json), a
+#     package.json outside the manifest, and tool configuration of the project.
+#
+# Build context: the export of the stack declarations (`make stack-export`):
+# manifest/ (allowed.json, frontend/package.json), locks/ (versioned
+# lockfiles), warmup/<dbms>/ (the scaffold of a project per database engine),
+# bin/ and etc/ (build-common helpers and fixed tool configuration).
+# The warm-up projects are built online once per engine (baking every
+# dependency and plugin, and the baseline), then again offline as the sandbox
+# does, and removed. Base images are pinned by digest.
+
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS node
+
+FROM maven:3.10.2-eclipse-temurin-25-noble@sha256:0785522c3d1bd828216ad5c4b4dc4f1a1bc3b24df6a9191086b7ff19b5f3ee05
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+# Node needs libatomic, absent from the Maven image.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/* \
+ && ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version && java -version && mvn --version
+
+# The same tool environment the stack declares for its commands (build-runtime-kit.ts).
+ENV PATH=/opt/cak/bin:$PATH \
+    CI=true \
+    HOME=/tmp/cak-home \
+    NPM_CONFIG_USERCONFIG=/opt/cak/npm/npmrc \
+    NPM_CONFIG_GLOBALCONFIG=/opt/cak/npm/global-npmrc \
+    NPM_CONFIG_IGNORE_SCRIPTS=true \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false \
+    MAVEN_BASEDIR=/opt/cak/maven/basedir \
+    MAVEN_SKIP_RC=true \
+    MAVEN_ARGS= \
+    MAVEN_OPTS= \
+    MAVEN_CONFIG=
+
+COPY bin/ /opt/cak/bin/
+COPY etc/maven/ /opt/cak/maven/
+COPY etc/npm/ /opt/cak/npm/
+COPY manifest/ /opt/cak/manifest/
+COPY locks/ /opt/cak/manifest/
+COPY warmup/ /opt/cak/warmup/
+RUN chmod 0755 /opt/cak/bin/* && mkdir -p /opt/cak/maven/basedir \
+ && cak-verify-dependencies --check-lockfile frontend
+
+# 1. The front end, installed once WITH network from the versioned lockfile
+#    (no install script runs): fills the npm cache.
+RUN mkdir -p "$HOME" && cd /opt/cak/warmup/postgresql/frontend \
+ && cak-verify-dependencies frontend && cak-lockfile frontend \
+ && npm ci --ignore-scripts --cache /opt/cak/npm-cache --no-audit --no-fund \
+ && rm -rf node_modules
+
+# 2. Every warm-up project (one per database engine), built and tested online:
+#    bakes the Maven dependencies and plugins; then the baseline of the
+#    effective model (and the goals the verification runs), checking the
+#    resolved versions against the manifest (no drift between BOM and manifest).
+RUN set -e; mkdir -p "$HOME"; \
+    MVN_ONLINE="mvn -f pom.xml -s /opt/cak/maven/settings.xml -gs /opt/cak/maven/settings.xml -t /opt/cak/maven/toolchains.xml -gt /opt/cak/maven/toolchains.xml -B -ntp -Dmaven.repo.local=/opt/cak/m2/repository"; \
+    for project in /opt/cak/warmup/*; do \
+      echo "== warm-up $(basename "$project")"; \
+      (cd "$project/frontend" && cak-verify-dependencies frontend && cak-lockfile frontend \
+        && npm ci --offline --ignore-scripts --cache /opt/cak/npm-cache && npm run build && npm test); \
+      (cd "$project/backend" && $MVN_ONLINE package); \
+    done; \
+    cak-verify-dependencies --bake-maven-baseline backend /opt/cak/warmup/*/backend
+
+# 3. The same projects again WITHOUT network, with the commands the stack
+#    declares (fresh home and Maven head per project, as a step of the sandbox),
+#    and the strict check of what Maven resolves.
+RUN --network=none set -e; \
+    MVN="mvn -f pom.xml -s /opt/cak/maven/settings.xml -gs /opt/cak/maven/settings.xml -t /opt/cak/maven/toolchains.xml -gt /opt/cak/maven/toolchains.xml --offline -B -ntp -Dmaven.repo.local=/tmp/cak-m2 -Dmaven.repo.local.tail=/opt/cak/m2/repository"; \
+    for project in /opt/cak/warmup/*; do \
+      echo "== offline $(basename "$project")"; \
+      rm -rf "$project/frontend/node_modules" "$project/frontend/dist" "$project/backend/target" "$HOME" /tmp/cak-m2; mkdir -p "$HOME"; \
+      (cd "$project/frontend" && cak-verify-dependencies frontend && cak-lockfile frontend \
+        && npm ci --offline --ignore-scripts --no-audit --no-fund --cache /opt/cak/npm-cache && npm run build && npm test); \
+      (cd "$project/backend" && cak-verify-dependencies backend && $MVN -DskipTests package && $MVN test \
+        && $MVN org.apache.maven.plugins:maven-dependency-plugin:3.11.0:list -DoutputFile=/tmp/resolved.txt \
+        && cak-verify-dependencies --resolved /tmp/resolved.txt backend); \
+    done \
+ && rm -rf /tmp/cak-m2 /tmp/resolved.txt /tmp/cak-home /tmp/cak-* /opt/cak/warmup /root/.npm /root/.m2 \
+ && chmod -R a+rX /opt/cak \
+ && mkdir -p /work /out \
+ && chown 65534:65534 /work /out
+
+USER 65534:65534
+WORKDIR /work
+# The entrypoint of the Maven image copies settings into /root/.m2: not for a
+# read-only sandbox of an unprivileged user. Commands run as declared.
+ENTRYPOINT []

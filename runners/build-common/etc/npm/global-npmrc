@@ -1,0 +1,3 @@
+; Fixed npm global configuration of the build images (/opt/cak/npm/global-npmrc),
+; named by NPM_CONFIG_GLOBALCONFIG: no global npmrc of the image or of a prefix
+; is read. The settings live in /opt/cak/npm/npmrc and in the environment.
