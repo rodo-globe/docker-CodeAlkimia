@@ -170,6 +170,11 @@ export CAK_LEDGER_ANCHOR_MAX_ENTRIES CAK_LEDGER_ANCHOR_MAX_HOURS CAK_LEDGER_ANCH
 # web, orchestrator y worker; sin definir, el proceso cumple los tres. Ajustes de
 # los trabajos del motor: CAK_JOB_WORKERS (2), CAK_JOB_HEARTBEAT_SECONDS (10),
 # CAK_JOB_STALLED_SECONDS (60) y CAK_JOB_SUPERVISOR_SECONDS (15).
+# Los ejecutores se reparten en carriles por clase de recurso (llamadas al modelo,
+# ejecuciones en el broker, cómputo del core): CAK_JOB_WORKERS es la cantidad de
+# ejecutores de cada carril y CAK_JOB_WORKERS_MODEL, CAK_JOB_WORKERS_BROKER y
+# CAK_JOB_WORKERS_CORE la de un carril en particular. Una tarea de un carril nunca
+# espera por ejecutores de otro.
 # Tareas programadas y avisos (decisión #94), en el rol orchestrator:
 # CAK_SCHEDULE_TICK_SECONDS (20), CAK_NOTIFICATION_SWEEP_SECONDS (20) y
 # CAK_QUOTA_ALERT_SWEEP_SECONDS (300); 0 desactiva cada pasada.
@@ -209,7 +214,7 @@ run-core: broker-token
 		--env-file openbao/.secrets/cak-core.env -e CAK_OPENBAO_ADDR=https://openbao:8200 \
 		-e CAK_LEDGER_ANCHOR_MAX_ENTRIES -e CAK_LEDGER_ANCHOR_MAX_HOURS -e CAK_LEDGER_ANCHOR_SWEEP_SECONDS \
 		-e CAK_SMTP_URL=$(CAK_SMTP_URL) -e CAK_MAIL_FROM -e CAK_MAIL_LOCALE -e CAK_CONSOLE_URL \
-		-e CAK_ROLE -e CAK_JOB_WORKERS -e CAK_JOB_HEARTBEAT_SECONDS -e CAK_JOB_STALLED_SECONDS -e CAK_JOB_SUPERVISOR_SECONDS \
+		-e CAK_ROLE -e CAK_JOB_WORKERS -e CAK_JOB_WORKERS_MODEL -e CAK_JOB_WORKERS_BROKER -e CAK_JOB_WORKERS_CORE -e CAK_JOB_HEARTBEAT_SECONDS -e CAK_JOB_STALLED_SECONDS -e CAK_JOB_SUPERVISOR_SECONDS \
 		-e CAK_SCHEDULE_TICK_SECONDS -e CAK_NOTIFICATION_SWEEP_SECONDS -e CAK_QUOTA_ALERT_SWEEP_SECONDS \
 		-e CAK_SOURCE_GIT_ALLOW_FILE -e CAK_SOURCE_WATCH_SECONDS -e CAK_SOURCE_ARCHIVE_MAX_BYTES \
 		-e CAK_SOURCE_MAX_FILES -e CAK_SOURCE_MAX_FILE_BYTES -e CAK_SOURCE_MAX_TOTAL_BYTES \
